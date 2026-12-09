@@ -36,6 +36,7 @@ class FavoritesScreen extends StatelessWidget {
 class _FavoritesView extends StatelessWidget {
   const _FavoritesView();
 
+
   void _navigateToDetails(
       BuildContext context,
       FavoriteItemEntity item,
@@ -47,8 +48,12 @@ class _FavoritesView extends StatelessWidget {
           AppRoutes.foodDetails,
           arguments: FoodDetailsArgs(
             foodId: item.id,
+            initialFood: item.hasFoodSnapshot
+                ? item.foodSnapshot
+                : null,
           ),
         );
+        break;
 
       case FavoriteType.recipe:
         Navigator.pushNamed(
@@ -58,6 +63,7 @@ class _FavoritesView extends StatelessWidget {
             recipeId: item.id,
           ),
         );
+        break;
 
       case FavoriteType.meal:
         Navigator.pushNamed(
@@ -67,8 +73,10 @@ class _FavoritesView extends StatelessWidget {
             mealId: item.id,
           ),
         );
+        break;
     }
   }
+
 
   void _handleNavTab(
       BuildContext context,

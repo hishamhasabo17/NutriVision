@@ -23,30 +23,46 @@ class FoodResultCard extends StatelessWidget {
 
   String _macroSubtitle(
       AppLocalizations l10n,
-      NumberFormat numberFormat,
+      String locale,
       ) {
-    switch (activeSort) {
-      case FoodSortBy.calories:
-      case FoodSortBy.protein:
-        return '${numberFormat.format(food.defaultProtein)} '
-            '${l10n.gramUnit} ${l10n.protein}';
+    final amount = food.defaultServingAmount;
 
-      case FoodSortBy.carbs:
-        return '${numberFormat.format(food.defaultCarbs)} '
-            '${l10n.gramUnit} ${l10n.carbs}';
+    final (value, label) = switch (activeSort) {
+      FoodSortBy.relevance ||
+      FoodSortBy.calories ||
+      FoodSortBy.protein => (
+      food.exactProteinForGrams(amount),
+      l10n.protein,
+      ),
 
-      case FoodSortBy.fat:
-        return '${numberFormat.format(food.defaultFat)} '
-            '${l10n.gramUnit} ${l10n.fat}';
-    }
+      FoodSortBy.carbs => (
+      food.exactCarbsForGrams(amount),
+      l10n.carbs,
+      ),
+
+      FoodSortBy.fat => (
+      food.exactFatForGrams(amount),
+      l10n.fat,
+      ),
+    };
+
+    return '${FoodLocalization.formatNutrient(value, locale)} '
+        '${l10n.gramUnit} $label';
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
 
+    final locale =
+    Localizations.localeOf(context);
+
+    final localeName = locale.toString();
+
+    final isArabic = locale.languageCode == 'ar';
+
     final numberFormat = NumberFormat.decimalPattern(
-      Localizations.localeOf(context).toString(),
+      localeName,
     );
 
     final displayName = FoodLocalization.name(
@@ -60,6 +76,22 @@ class FoodResultCard extends StatelessWidget {
       numberFormat,
     );
 
+    final brand = FoodLocalization.brandLabel(food);
+
+    final identity = FoodLocalization.identityLabel(
+      food,
+      isArabic: isArabic,
+    );
+
+    final preparation = FoodLocalization.preparationLabel(
+      l10n,
+      food,
+      isArabic: isArabic,
+    );
+
+    final isCommercial =
+    FoodImageService.isCommercialFood(food);
+
     return NutriCard(
       onTap: onTap,
       padding: const EdgeInsets.all(10),
@@ -67,15 +99,15 @@ class FoodResultCard extends StatelessWidget {
         children: [
           FoodImageWidget(
             imageUrl: food.imageUrl,
-            assetPath: FoodImageService.assetFor(food.name),
-            emoji: FoodImageService.emojiFor(
-              food.name,
-              fallback: food.emoji,
-            ),
+            assetPath: FoodImageService.assetForFood(food),
+            emoji: FoodImageService.emojiForFood(food),
             width: 54,
             height: 54,
             borderRadius: 14,
             emojiSize: 30,
+            fit: isCommercial
+                ? BoxFit.contain
+                : BoxFit.cover,
             backgroundColor: context.nutriIconTint,
           ),
 
@@ -93,13 +125,13 @@ class FoodResultCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11,
                     fontWeight: FontWeight.w500,
                     color: context.nutriTextSecondary,
                   ),
                 ),
 
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
 
                 Text(
                   displayName,
@@ -113,14 +145,47 @@ class FoodResultCard extends StatelessWidget {
                   ),
                 ),
 
-                if (food.source == FoodSource.usda) ...[
+                if (brand != null) ...[
                   const SizedBox(height: 3),
 
                   Text(
-                    'USDA',
+                    brand,
+                    textAlign: TextAlign.start,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: context.nutriTextSecondary,
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 3),
+
+                Text(
+                  identity,
+                  textAlign: TextAlign.start,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: context.nutriTextSecondary,
+                  ),
+                ),
+
+                if (preparation.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+
+                  Text(
+                    preparation,
+                    textAlign: TextAlign.start,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 10,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: context.nutriTextSecondary,
                     ),
                   ),
@@ -129,7 +194,7 @@ class FoodResultCard extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
 
           Flexible(
             flex: 2,
@@ -148,10 +213,10 @@ class FoodResultCard extends StatelessWidget {
                   ),
                 ),
 
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
 
                 Text(
-                  _macroSubtitle(l10n, numberFormat),
+                  _macroSubtitle(l10n, localeName),
                   textAlign: TextAlign.end,
                   style: TextStyle(
                     fontSize: 12,

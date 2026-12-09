@@ -6,6 +6,8 @@ import 'package:nutrivision/core/widgets/food_image_widget.dart';
 import 'package:nutrivision/l10n/app_localizations.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../meal_tracking/models/meal.dart';
+import 'package:nutrivision/features/food_analysis/presentation/localization/food_localization.dart';
+
 
 bool _isArabic(BuildContext context) =>
     Localizations.localeOf(context).languageCode == 'ar';
@@ -527,6 +529,9 @@ class MealTile extends StatelessWidget {
                 height: 60,
                 borderRadius: 14,
                 emojiSize: 28,
+                fit: meal.isCommercialCover
+                    ? BoxFit.contain
+                    : BoxFit.cover,
                 backgroundColor:
                 context.nutriPrimary.withValues(
                   alpha: 0.10,
@@ -638,7 +643,10 @@ class MealTile extends StatelessWidget {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        '${meal.protein.toStringAsFixed(0)} '
+                        '${FoodLocalization.formatNutrient(
+                          meal.protein,
+                          Localizations.localeOf(context).toString(),
+                        )} '
                             '$gramUnit ${l10n.protein}',
                         style: TextStyle(
                           color:

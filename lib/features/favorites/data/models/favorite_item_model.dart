@@ -1,5 +1,7 @@
 
 import 'package:nutrivision/features/favorites/domain/entities/favorite_item_entity.dart';
+import 'package:nutrivision/features/food_analysis/data/models/food_item_model.dart';
+import 'package:nutrivision/features/food_analysis/domain/entities/food_item_entity.dart';
 
 class FavoriteItemModel extends FavoriteItemEntity {
   const FavoriteItemModel({
@@ -11,6 +13,7 @@ class FavoriteItemModel extends FavoriteItemEntity {
     required super.calories,
     required super.proteinGrams,
     super.imageUrl,
+    super.foodSnapshot,
   });
 
   factory FavoriteItemModel.fromEntity(
@@ -25,26 +28,90 @@ class FavoriteItemModel extends FavoriteItemEntity {
       calories: entity.calories,
       proteinGrams: entity.proteinGrams,
       imageUrl: entity.imageUrl,
+
+      foodSnapshot: entity.hasFoodSnapshot
+          ? entity.foodSnapshot
+          : null,
     );
   }
 
   factory FavoriteItemModel.fromJson(
       Map<String, dynamic> json,
       ) {
+    final id = json['id'] as String;
+
+    final type = FavoriteType.values.byName(
+      json['type'] as String,
+    );
+
     return FavoriteItemModel(
-      id: json['id'] as String,
-      type: FavoriteType.values.byName(
-        json['type'] as String,
-      ),
+      id: id,
+      type: type,
       title: json['title'] as String,
       subtitle: json['subtitle'] as String,
       emoji: json['emoji'] as String,
-      calories: json['calories'] as int,
-      proteinGrams: json['proteinGrams'] as int,
+      calories: (json['calories'] as num).toInt(),
+      proteinGrams:
+      (json['proteinGrams'] as num).toInt(),
+
       imageUrl: json['imageUrl'] is String
           ? json['imageUrl'] as String
           : null,
+
+      foodSnapshot: type == FavoriteType.food
+          ? _readFoodSnapshot(
+        json['foodSnapshot'],
+        expectedId: id,
+      )
+          : null,
     );
+  }
+
+  static FoodItemEntity? _readFoodSnapshot(
+      dynamic value, {
+        required String expectedId,
+      }) {
+    if (value is! Map) {
+      return null;
+    }
+
+    try {
+      final food = FoodItemModel.fromJson(
+        Map<String, dynamic>.from(value),
+      );
+
+      if (food.id != expectedId) {
+        return null;
+      }
+
+      if (!food.defaultServingAmount.isFinite ||
+          food.defaultServingAmount <= 0 ||
+          !food.detailServingAmount.isFinite ||
+          food.detailServingAmount <= 0) {
+        return null;
+      }
+
+      final nutrients = [
+        food.caloriesPer100g,
+        food.proteinPer100g,
+        food.carbsPer100g,
+        food.fatPer100g,
+      ];
+
+      if (nutrients.any(
+            (value) => !value.isFinite || value < 0,
+      )) {
+        return null;
+      }
+
+      return food;
+    } on FormatException {
+      return null;
+    } on TypeError {
+      return null;
+    } on ArgumentError {
+      return null;
+    }
   }
 
   Map<String, dynamic> toJson() {
@@ -57,6 +124,11 @@ class FavoriteItemModel extends FavoriteItemEntity {
       'calories': calories,
       'proteinGrams': proteinGrams,
       'imageUrl': imageUrl,
+
+      if (hasFoodSnapshot)
+        'foodSnapshot': FoodItemModel.fromEntity(
+          foodSnapshot!,
+        ).toJson(),
     };
   }
 }

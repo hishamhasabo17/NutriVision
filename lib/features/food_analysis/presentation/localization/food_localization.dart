@@ -161,4 +161,135 @@ class FoodLocalization {
       _ => l10n.somethingWentWrong,
     };
   }
+
+
+
+  static String sourceLabel(
+      FoodItemEntity food, {
+        required bool isArabic,
+      }) {
+    return switch (food.source) {
+      FoodSource.usda => 'USDA',
+      FoodSource.openFoodFacts => 'Open Food Facts',
+      FoodSource.manual =>
+      isArabic ? 'إدخال يدوي' : 'Manual entry',
+      FoodSource.mock =>
+      isArabic ? 'بيانات تجريبية' : 'Demo data',
+    };
+  }
+
+  static String? brandLabel(FoodItemEntity food) {
+    final name = food.brandName?.trim();
+
+    if (name != null && name.isNotEmpty) {
+      return name;
+    }
+
+    final owner = food.brandOwner?.trim();
+
+    if (owner != null && owner.isNotEmpty) {
+      return owner;
+    }
+
+    return null;
+  }
+
+  static String? dataTypeLabel(
+      FoodItemEntity food, {
+        required bool isArabic,
+      }) {
+    final type = food.dataType?.trim();
+
+    switch (type?.toLowerCase()) {
+      case 'foundation':
+        return 'Foundation';
+
+      case 'sr legacy':
+        return 'SR Legacy';
+
+      case 'survey (fndds)':
+        return 'FNDDS';
+
+      case 'branded':
+        return isArabic ? 'منتج تجاري' : 'Branded';
+
+      default:
+        if (food.isBranded ||
+            food.source == FoodSource.openFoodFacts) {
+          return isArabic ? 'منتج تجاري' : 'Branded';
+        }
+
+        return type == null || type.isEmpty
+            ? null
+            : type;
+    }
+  }
+
+  static String identityLabel(
+      FoodItemEntity food, {
+        required bool isArabic,
+      }) {
+    final source = sourceLabel(
+      food,
+      isArabic: isArabic,
+    );
+
+    final type = dataTypeLabel(
+      food,
+      isArabic: isArabic,
+    );
+
+    return [
+      source,
+      ?type,
+    ].join(' · ');
+  }
+
+  static String preparationLabel(
+      AppLocalizations l10n,
+      FoodItemEntity food, {
+        required bool isArabic,
+      }) {
+    final value = food.preparation.trim();
+
+    if (food.source == FoodSource.mock) {
+      return preparation(l10n, food);
+    }
+
+    if (!isArabic) {
+      return value;
+    }
+
+    return switch (value.toLowerCase()) {
+      'raw' => 'نيء',
+      'fresh' => 'طازج',
+      'dried' || 'dehydrated' => 'مجفف',
+      'freeze-dried' => 'مجفف بالتجميد',
+      'fried' => 'مقلي',
+      'grilled' => 'مشوي',
+      'boiled' => 'مسلوق',
+      'hard boiled' => 'مسلوق جيدًا',
+      'steamed' => 'مطهو بالبخار',
+      'cooked' => 'مطهو',
+      'uncooked' => 'غير مطهو',
+      'baked' => 'مخبوز',
+      'roasted' => 'محمص',
+      'canned' => 'معلب',
+      'frozen' => 'مجمد',
+      _ => value,
+    };
+  }
+
+  static String formatNutrient(
+      num amount,
+      String locale,
+      ) {
+    final formatter = NumberFormat(
+      '#,##0.##',
+      locale,
+    );
+
+    return formatter.format(amount);
+  }
+
 }

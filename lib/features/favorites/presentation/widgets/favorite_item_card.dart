@@ -29,15 +29,55 @@ class FavoriteItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
 
+    final locale = Localizations.localeOf(context);
+
+    final localeName = locale.toString();
+
+    final isArabic = locale.languageCode == 'ar';
+
     final numberFormat = NumberFormat.decimalPattern(
-      Localizations.localeOf(context).toString(),
+      localeName,
     );
 
-    final isCommercialProduct =
-    item.id.startsWith('off_');
+    final food = item.hasFoodSnapshot
+        ? item.foodSnapshot
+        : null;
+
+    final isCommercialProduct = food != null
+        ? FoodImageService.isCommercialFood(food)
+        : item.id.startsWith('off_');
+
+    final brand = food != null
+        ? FoodLocalization.brandLabel(food)
+        : null;
+
+    final identity = food != null
+        ? FoodLocalization.identityLabel(
+      food,
+      isArabic: isArabic,
+    )
+        : null;
+
+    final preparation = food != null
+        ? FoodLocalization.preparationLabel(
+      l10n,
+      food,
+      isArabic: isArabic,
+    )
+        : '';
+
+    final serving = food != null
+        ? FoodLocalization.servingLabel(
+      l10n,
+      food,
+      numberFormat,
+    )
+        : null;
 
     final displayTitle = switch (item.type) {
-      FavoriteType.food => FoodLocalization.nameById(
+      FavoriteType.food => food != null
+          ? FoodLocalization.name(l10n, food)
+          : FoodLocalization.nameById(
         l10n,
         item.id,
         item.title,
@@ -56,11 +96,23 @@ class FavoriteItemCard extends StatelessWidget {
       ),
     };
 
+    final calories =
+        food?.defaultCalories ?? item.calories;
+
+    final protein = food != null
+        ? food.exactProteinForGrams(
+      food.defaultServingAmount,
+    )
+        : item.proteinGrams.toDouble();
+
     final displaySubtitle =
-        '${numberFormat.format(item.calories)} '
+        '${numberFormat.format(calories)} '
         '${l10n.kcalUnit}'
         ' · '
-        '${numberFormat.format(item.proteinGrams)} '
+        '${FoodLocalization.formatNutrient(
+      protein,
+      localeName,
+    )} '
         '${l10n.gramUnit} ${l10n.protein}';
 
     return NutriCard(
@@ -68,19 +120,22 @@ class FavoriteItemCard extends StatelessWidget {
       padding: const EdgeInsets.all(10),
       child: Row(
         children: [
-          // Food image or recipe / meal icon.
           if (item.type == FavoriteType.food)
             FoodImageWidget(
-              imageUrl: item.imageUrl,
+              imageUrl: food?.imageUrl ?? item.imageUrl,
 
-              assetPath: isCommercialProduct
-                  ? null
-                  : FoodImageService.assetFor(
-                item.title,
+              assetPath: food != null
+                  ? FoodImageService.assetForFood(food)
+                  : FoodImageService.assetForLegacyFavorite(
+                id: item.id,
+                name: item.title,
               ),
 
-              emoji: FoodImageService.emojiFor(
-                item.title,
+              emoji: food != null
+                  ? FoodImageService.emojiForFood(food)
+                  : FoodImageService.emojiForLegacyFavorite(
+                id: item.id,
+                name: item.title,
                 fallback: item.emoji,
               ),
 
@@ -102,12 +157,27 @@ class FavoriteItemCard extends StatelessWidget {
 
           const SizedBox(width: 12),
 
-          // Favorite information.
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment:
+              CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (serving != null) ...[
+                  Text(
+                    serving,
+                    textAlign: TextAlign.start,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: context.nutriTextSecondary,
+                    ),
+                  ),
+
+                  const SizedBox(height: 3),
+                ],
+
                 Text(
                   displayTitle,
                   textAlign: TextAlign.start,
@@ -120,7 +190,54 @@ class FavoriteItemCard extends StatelessWidget {
                   ),
                 ),
 
-                const SizedBox(height: 2),
+                if (brand != null) ...[
+                  const SizedBox(height: 3),
+
+                  Text(
+                    brand,
+                    textAlign: TextAlign.start,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: context.nutriTextSecondary,
+                    ),
+                  ),
+                ],
+
+                if (identity != null) ...[
+                  const SizedBox(height: 3),
+
+                  Text(
+                    identity,
+                    textAlign: TextAlign.start,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: context.nutriTextSecondary,
+                    ),
+                  ),
+                ],
+
+                if (preparation.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+
+                  Text(
+                    preparation,
+                    textAlign: TextAlign.start,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: context.nutriTextSecondary,
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 4),
 
                 Text(
                   displaySubtitle,
@@ -129,8 +246,8 @@ class FavoriteItemCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: context.nutriTextSecondary,
+                    fontWeight: FontWeight.w600,
+                    color: context.nutriPrimary,
                   ),
                 ),
               ],
@@ -139,7 +256,6 @@ class FavoriteItemCard extends StatelessWidget {
 
           const SizedBox(width: 4),
 
-          // Remove favorite action.
           IconButton(
             onPressed: onRemove,
             tooltip: l10n.removeFromFavorites,

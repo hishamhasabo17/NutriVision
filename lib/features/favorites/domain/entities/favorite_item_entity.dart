@@ -1,4 +1,6 @@
 
+import 'package:nutrivision/features/food_analysis/domain/entities/food_item_entity.dart';
+
 enum FavoriteType { food, recipe, meal }
 
 class FavoriteItemEntity {
@@ -12,6 +14,11 @@ class FavoriteItemEntity {
 
   final String? imageUrl;
 
+  // Complete food data for food favorites.
+  // Legacy favorites and other favorite types
+  // may not contain a snapshot.
+  final FoodItemEntity? foodSnapshot;
+
   const FavoriteItemEntity({
     required this.id,
     required this.type,
@@ -21,7 +28,13 @@ class FavoriteItemEntity {
     required this.calories,
     required this.proteinGrams,
     this.imageUrl,
+    this.foodSnapshot,
   });
+
+  bool get hasFoodSnapshot =>
+      type == FavoriteType.food &&
+          foodSnapshot != null &&
+          foodSnapshot!.id == id;
 
   @override
   bool operator ==(Object other) {

@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -17,6 +16,7 @@ import 'package:nutrivision/features/meal_tracking/domain/entities/meal_entity.d
 import 'package:nutrivision/features/meal_tracking/models/meal.dart';
 
 import 'package:nutrivision/l10n/app_localizations.dart';
+import 'package:nutrivision/features/food_analysis/presentation/localization/food_localization.dart';
 
 class MealHistoryScreen extends StatelessWidget {
   const MealHistoryScreen({super.key});
@@ -563,12 +563,13 @@ class _MealHistoryViewState
                                 ),
 
                                 protein:
-                                l10n.proteinAmount(
-                                  entity.totalProtein,
-                                ),
+                                '${FoodLocalization.formatNutrient(
+                                  entity.exactTotalProtein,
+                                  locale.toString(),
+                                )} ${l10n.gramUnit} ${l10n.protein}',
 
-                                leadingIcon:
-                                FoodImageWidget(
+
+                                leadingIcon: FoodImageWidget(
                                   imageUrl: meal.imageUrl,
                                   assetPath: meal.assetPath,
                                   emoji: meal.displayEmoji,
@@ -576,9 +577,12 @@ class _MealHistoryViewState
                                   height: 54,
                                   borderRadius: 14,
                                   emojiSize: 26,
-                                  backgroundColor:
-                                  context.nutriIconTint,
+                                  fit: meal.isCommercialCover
+                                      ? BoxFit.contain
+                                      : BoxFit.cover,
+                                  backgroundColor: context.nutriIconTint,
                                 ),
+
 
                                 showLine: showLine,
 

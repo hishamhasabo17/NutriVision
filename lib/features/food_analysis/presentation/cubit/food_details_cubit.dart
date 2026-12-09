@@ -211,6 +211,7 @@ class FoodDetailsCubit extends Cubit<FoodDetailsState> {
     _isTogglingFavorite = true;
     emit(state.copyWith(clearError: true));
 
+
     final favoriteItem = FavoriteItemEntity(
       id: food.id,
       type: FavoriteType.food,
@@ -222,7 +223,11 @@ class FoodDetailsCubit extends Cubit<FoodDetailsState> {
       calories: food.defaultCalories,
       proteinGrams: food.defaultProtein,
       imageUrl: food.imageUrl,
+
+      foodSnapshot: food,
     );
+
+
 
     try {
       final isNowFav =

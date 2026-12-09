@@ -17,6 +17,8 @@ import 'package:nutrivision/features/meal_tracking/presentation/cubit/meal_detai
 import 'package:nutrivision/features/meal_tracking/presentation/widgets/meal_food_item_tile.dart';
 import 'package:nutrivision/l10n/app_localizations.dart';
 import 'package:nutrivision/features/meal_tracking/presentation/localization/meal_localization.dart';
+import 'package:nutrivision/features/food_analysis/presentation/localization/food_localization.dart';
+
 class MealDetailsScreen extends StatelessWidget {
   final String mealId;
 
@@ -319,8 +321,10 @@ class _MealDetailsView extends StatelessWidget {
     );
 
     String formatGrams(num value) {
-      return '${numberFormat.format(value)} '
-          '${l10n.gramUnit}';
+      return '${FoodLocalization.formatNutrient(
+        value,
+        Localizations.localeOf(context).toString(),
+      )} ${l10n.gramUnit}';
     }
 
     return Scaffold(
@@ -471,7 +475,7 @@ class _MealDetailsView extends StatelessWidget {
                             Expanded(
                               child: MacroStatTile(
                                 value: formatGrams(
-                                  meal.totalProtein,
+                                  	meal.exactTotalProtein,
                                 ),
                                 label: l10n.protein,
                                 valueColor:
@@ -484,7 +488,7 @@ class _MealDetailsView extends StatelessWidget {
                             Expanded(
                               child: MacroStatTile(
                                 value: formatGrams(
-                                  meal.totalCarbs,
+                                  meal.exactTotalCarbs,
                                 ),
                                 label: l10n.carbs,
                                 valueColor:
@@ -497,7 +501,7 @@ class _MealDetailsView extends StatelessWidget {
                             Expanded(
                               child: MacroStatTile(
                                 value: formatGrams(
-                                  meal.totalFat,
+                                  meal.exactTotalFat,
                                 ),
                                 label: l10n.fat,
                                 valueColor:

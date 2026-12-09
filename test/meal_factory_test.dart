@@ -13,13 +13,20 @@ FoodItemEntity createFood({
   double carbs = 20,
   double fat = 5,
   ServingUnit servingUnit = ServingUnit.grams,
+  FoodSource source = FoodSource.manual,
+  String preparation = '',
+  String category = 'Other',
+  String? dataType,
+  String? brandName,
+  String? brandOwner,
+  String? barcode,
 }) {
   return FoodItemEntity(
     id: name,
     name: name,
-    preparation: '',
+    preparation: preparation,
     emoji: '🍽️',
-    category: 'Other',
+    category: category,
     servingLabel: '100',
     servingUnit: servingUnit,
     defaultServingGrams: 100,
@@ -28,7 +35,11 @@ FoodItemEntity createFood({
     carbsPer100g: carbs,
     fatPer100g: fat,
     imageUrl: imageUrl,
-    source: FoodSource.manual,
+    source: source,
+    dataType: dataType,
+    brandName: brandName,
+    brandOwner: brandOwner,
+    barcode: barcode,
   );
 }
 
@@ -58,6 +69,10 @@ MealEntity createEntity(
 
 void main() {
   group('Meal.fromEntity', () {
+    // ==========================================
+    // Meal identity and display names
+    // ==========================================
+
     test('preserves meal identity and metadata', () {
       final entity = createEntity([
         createItem(
@@ -171,17 +186,30 @@ void main() {
       expect(meal.itemCount, 2);
     });
 
+    // ==========================================
+    // Image selection regression tests
+    // ==========================================
+
     test('prefers valid remote image over local image', () {
       final meal = Meal.fromEntity(
         createEntity([
           createItem(
-            createFood(name: 'Apple'),
+            createFood(
+              name: 'Apples, raw',
+              source: FoodSource.usda,
+              dataType: 'SR Legacy',
+              preparation: 'Raw',
+              category: 'Fruits',
+            ),
           ),
           createItem(
             createFood(
-              name: 'Banana',
-              imageUrl:
-              'https://example.com/banana.jpg',
+              name: 'Bananas, raw',
+              source: FoodSource.usda,
+              dataType: 'SR Legacy',
+              preparation: 'Raw',
+              category: 'Fruits',
+              imageUrl: 'https://example.com/banana.jpg',
             ),
           ),
         ]),
@@ -198,6 +226,7 @@ void main() {
       );
 
       expect(meal.displayEmoji, '🍌');
+      expect(meal.isCommercialCover, isFalse);
     });
 
     test('uses available local food image', () {
@@ -209,10 +238,18 @@ void main() {
             ),
           ),
           createItem(
-            createFood(name: 'Banana'),
+            createFood(
+              name: 'Bananas, raw',
+              source: FoodSource.usda,
+              dataType: 'SR Legacy',
+              preparation: 'Raw',
+              category: 'Fruits',
+            ),
           ),
         ]),
       );
+
+      expect(meal.imageUrl, isNull);
 
       expect(
         meal.assetPath,
@@ -220,6 +257,7 @@ void main() {
       );
 
       expect(meal.displayEmoji, '🍌');
+      expect(meal.isCommercialCover, isFalse);
     });
 
     test('invalid remote URL does not override valid image', () {
@@ -228,15 +266,13 @@ void main() {
           createItem(
             createFood(
               name: 'Apple',
-              imageUrl:
-              'http://example.com/apple.jpg',
+              imageUrl: 'http://example.com/apple.jpg',
             ),
           ),
           createItem(
             createFood(
               name: 'Banana',
-              imageUrl:
-              'https://example.com/banana.jpg',
+              imageUrl: 'https://example.com/banana.jpg',
             ),
           ),
         ]),
@@ -262,6 +298,10 @@ void main() {
       expect(meal.displayEmoji, '🍽️');
     });
 
+    // ==========================================
+    // Legacy compatibility
+    // ==========================================
+
     test('empty meal retains legacy presentation', () {
       final meal = Meal.fromEntity(
         createEntity([]),
@@ -277,6 +317,10 @@ void main() {
       expect(meal.carbs, 0);
       expect(meal.fat, 0);
     });
+
+    // ==========================================
+    // Nutrition calculation regression tests
+    // ==========================================
 
     test('preserves exact nutrition totals', () {
       final entity = createEntity([
@@ -310,6 +354,7 @@ void main() {
       expect(meal.fat, closeTo(7.5, 0.001));
 
       expect(meal.kcal, entity.totalCalories);
+
       expect(
         meal.protein,
         entity.exactTotalProtein,
@@ -355,6 +400,370 @@ void main() {
             () => meal.foodNames.add('Banana'),
         throwsUnsupportedError,
       );
+    });
+
+    // ==========================================
+    // Identity-aware image selection tests
+    // ==========================================
+
+    test('manual banana does not use an inferred image', () {
+      final meal = Meal.fromEntity(
+        createEntity([
+          createItem(
+            createFood(
+              name: 'Banana',
+              source: FoodSource.manual,
+            ),
+          ),
+        ]),
+      );
+
+      expect(meal.imageUrl, isNull);
+      expect(meal.assetPath, isNull);
+      expect(meal.displayEmoji, '🍽️');
+      expect(meal.isCommercialCover, isFalse);
+    });
+
+    test('ambiguous USDA banana uses neutral fallback', () {
+      final meal = Meal.fromEntity(
+        createEntity([
+          createItem(
+            createFood(
+              name: 'Banana',
+              source: FoodSource.usda,
+            ),
+          ),
+        ]),
+      );
+
+      expect(meal.assetPath, isNull);
+      expect(meal.displayEmoji, '🍽️');
+    });
+
+    test('USDA branded banana does not use fresh fruit image', () {
+      final meal = Meal.fromEntity(
+        createEntity([
+          createItem(
+            createFood(
+              name: 'BANANA',
+              source: FoodSource.usda,
+              dataType: 'Branded',
+              brandName: 'Example Brand',
+            ),
+          ),
+        ]),
+      );
+
+      expect(meal.assetPath, isNull);
+      expect(meal.displayEmoji, '📦');
+      expect(meal.isCommercialCover, isTrue);
+      expect(meal.primaryFoodName, 'BANANA');
+    });
+
+    test('branded product preserves its remote image', () {
+      final meal = Meal.fromEntity(
+        createEntity([
+          createItem(
+            createFood(
+              name: 'BANANA',
+              source: FoodSource.usda,
+              dataType: 'Branded',
+              brandName: 'Example Brand',
+              imageUrl: 'https://example.com/product.jpg',
+            ),
+          ),
+        ]),
+      );
+
+      expect(
+        meal.imageUrl,
+        'https://example.com/product.jpg',
+      );
+
+      expect(meal.assetPath, isNull);
+      expect(meal.displayEmoji, '📦');
+      expect(meal.isCommercialCover, isTrue);
+    });
+
+    test('Open Food Facts food uses commercial fallback', () {
+      final meal = Meal.fromEntity(
+        createEntity([
+          createItem(
+            createFood(
+              name: 'Banana',
+              source: FoodSource.openFoodFacts,
+            ),
+          ),
+        ]),
+      );
+
+      expect(meal.assetPath, isNull);
+      expect(meal.displayEmoji, '📦');
+      expect(meal.isCommercialCover, isTrue);
+    });
+
+    test('Open Food Facts remote image is preserved', () {
+      final meal = Meal.fromEntity(
+        createEntity([
+          createItem(
+            createFood(
+              name: 'Banana Drink',
+              source: FoodSource.openFoodFacts,
+              brandName: 'Example Drinks',
+              imageUrl: 'https://example.com/drink.jpg',
+              servingUnit: ServingUnit.milliliters,
+            ),
+          ),
+        ]),
+      );
+
+      expect(
+        meal.imageUrl,
+        'https://example.com/drink.jpg',
+      );
+
+      expect(meal.assetPath, isNull);
+      expect(meal.displayEmoji, '📦');
+      expect(meal.isCommercialCover, isTrue);
+    });
+
+    test('dried banana does not use fresh banana image', () {
+      final meal = Meal.fromEntity(
+        createEntity([
+          createItem(
+            createFood(
+              name: 'Bananas, dried',
+              source: FoodSource.usda,
+              dataType: 'SR Legacy',
+              preparation: 'Dried',
+              category: 'Fruits',
+            ),
+          ),
+        ]),
+      );
+
+      expect(meal.assetPath, isNull);
+      expect(meal.displayEmoji, '🍽️');
+    });
+
+    test('banana chips do not use fresh banana image', () {
+      final meal = Meal.fromEntity(
+        createEntity([
+          createItem(
+            createFood(
+              name: 'Banana chips',
+              source: FoodSource.usda,
+              dataType: 'SR Legacy',
+              category: 'Fruits',
+            ),
+          ),
+        ]),
+      );
+
+      expect(meal.assetPath, isNull);
+      expect(meal.displayEmoji, '🍽️');
+    });
+
+    test('mock banana retains its existing local image', () {
+      final meal = Meal.fromEntity(
+        createEntity([
+          createItem(
+            createFood(
+              name: 'Banana',
+              source: FoodSource.mock,
+            ),
+          ),
+        ]),
+      );
+
+      expect(
+        meal.assetPath,
+        'assets/images/foods/banana.webp',
+      );
+
+      expect(meal.displayEmoji, '🍌');
+      expect(meal.isCommercialCover, isFalse);
+    });
+
+    // ==========================================
+    // Cover image priority tests
+    // ==========================================
+
+    test(
+      'valid generic asset takes priority over commercial emoji',
+          () {
+        final meal = Meal.fromEntity(
+          createEntity([
+            createItem(
+              createFood(
+                name: 'BANANA',
+                source: FoodSource.usda,
+                dataType: 'Branded',
+                brandName: 'Example Brand',
+              ),
+            ),
+            createItem(
+              createFood(
+                name: 'Bananas, raw',
+                source: FoodSource.usda,
+                dataType: 'SR Legacy',
+                preparation: 'Raw',
+                category: 'Fruits',
+              ),
+            ),
+          ]),
+        );
+
+        expect(
+          meal.assetPath,
+          'assets/images/foods/banana.webp',
+        );
+
+        expect(meal.displayEmoji, '🍌');
+        expect(meal.isCommercialCover, isFalse);
+        expect(meal.itemCount, 2);
+      },
+    );
+
+    test(
+      'commercial remote image takes priority over generic asset',
+          () {
+        final meal = Meal.fromEntity(
+          createEntity([
+            createItem(
+              createFood(
+                name: 'Bananas, raw',
+                source: FoodSource.usda,
+                dataType: 'SR Legacy',
+                preparation: 'Raw',
+                category: 'Fruits',
+              ),
+            ),
+            createItem(
+              createFood(
+                name: 'Banana Drink',
+                source: FoodSource.openFoodFacts,
+                imageUrl: 'https://example.com/drink.jpg',
+              ),
+            ),
+          ]),
+        );
+
+        expect(
+          meal.imageUrl,
+          'https://example.com/drink.jpg',
+        );
+
+        expect(meal.assetPath, isNull);
+        expect(meal.displayEmoji, '📦');
+        expect(meal.isCommercialCover, isTrue);
+      },
+    );
+
+    // ==========================================
+    // Image URL validation
+    // ==========================================
+
+    test('insecure commercial image is discarded', () {
+      final meal = Meal.fromEntity(
+        createEntity([
+          createItem(
+            createFood(
+              name: 'Banana Drink',
+              source: FoodSource.openFoodFacts,
+              imageUrl: 'http://example.com/drink.jpg',
+            ),
+          ),
+        ]),
+      );
+
+      expect(meal.imageUrl, isNull);
+      expect(meal.assetPath, isNull);
+      expect(meal.displayEmoji, '📦');
+      expect(meal.isCommercialCover, isTrue);
+    });
+
+    test('valid remote image URL is trimmed', () {
+      final meal = Meal.fromEntity(
+        createEntity([
+          createItem(
+            createFood(
+              name: 'Banana Drink',
+              source: FoodSource.openFoodFacts,
+              imageUrl: '  https://example.com/drink.jpg  ',
+            ),
+          ),
+        ]),
+      );
+
+      expect(
+        meal.imageUrl,
+        'https://example.com/drink.jpg',
+      );
+    });
+
+    // ==========================================
+    // Additional compatibility tests
+    // ==========================================
+
+    test('empty meal has no commercial cover', () {
+      final meal = Meal.fromEntity(
+        createEntity([]),
+      );
+
+      expect(meal.isCommercialCover, isFalse);
+      expect(meal.imageUrl, isNull);
+      expect(meal.assetPath, isNull);
+      expect(meal.displayEmoji, '🍎');
+    });
+
+    // ==========================================
+    // Decimal nutrition and mixed serving units
+    // ==========================================
+
+    test('image selection preserves decimal nutrition totals', () {
+      final entity = createEntity([
+        createItem(
+          createFood(
+            name: 'Bananas, raw',
+            source: FoodSource.usda,
+            dataType: 'SR Legacy',
+            preparation: 'Raw',
+            category: 'Fruits',
+            calories: 89,
+            protein: 1.09,
+            carbs: 22.84,
+            fat: 0.33,
+          ),
+          amount: 75.5,
+        ),
+        createItem(
+          createFood(
+            name: 'Example Protein Drink',
+            source: FoodSource.openFoodFacts,
+            servingUnit: ServingUnit.milliliters,
+            imageUrl: 'https://example.com/drink.jpg',
+            calories: 80,
+            protein: 10,
+            carbs: 6,
+            fat: 2,
+          ),
+          amount: 125.5,
+        ),
+      ]);
+
+      final meal = Meal.fromEntity(entity);
+
+      expect(meal.kcal, 168);
+      expect(meal.protein, closeTo(13.37295, 0.0001));
+      expect(meal.carbs, closeTo(24.7742, 0.0001));
+      expect(meal.fat, closeTo(2.75915, 0.0001));
+
+      expect(entity.totalServingGrams, 75.5);
+      expect(entity.totalServingMl, 125.5);
+
+      expect(meal.isCommercialCover, isTrue);
+      expect(meal.itemCount, 2);
     });
   });
 }

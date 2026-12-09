@@ -19,6 +19,8 @@ class Meal {
   final List<String> foodNames;
   final int itemCount;
 
+  final bool isCommercialCover;
+
   const Meal({
     this.id,
     required this.type,
@@ -34,6 +36,7 @@ class Meal {
     this.foodEmoji,
     this.foodNames = const [],
     this.itemCount = 0,
+    this.isCommercialCover = false,
   });
 
   factory Meal.fromEntity(MealEntity entity) {
@@ -41,9 +44,11 @@ class Meal {
     final seenNames = <String>{};
 
     for (final item in entity.items) {
-      final name = _normalizeFoodName(
-        item.food.name,
-      );
+      final food = item.food;
+
+      final name = FoodImageService.isCommercialFood(food)
+          ? food.name.trim()
+          : _normalizeFoodName(food.name);
 
       if (name.isNotEmpty &&
           seenNames.add(name.toLowerCase())) {
@@ -55,24 +60,20 @@ class Meal {
 
     // Prefer a valid remote food image.
     for (final item in entity.items) {
-      if (_isValidImageUrl(
-        item.food.imageUrl,
-      )) {
+      if (_isValidImageUrl(item.food.imageUrl)) {
         coverItem = item;
         break;
       }
     }
 
-    // Prefer an available local food image
-    // if no remote image exists.
+    // Use only identity-aware local food images.
     if (coverItem == null) {
       for (final item in entity.items) {
-        final asset = FoodImageService.assetFor(
-          item.food.name,
+        final asset = FoodImageService.assetForFood(
+          item.food,
         );
 
-        if (asset != null &&
-            asset.trim().isNotEmpty) {
+        if (asset != null && asset.trim().isNotEmpty) {
           coverItem = item;
           break;
         }
@@ -80,8 +81,7 @@ class Meal {
     }
 
     // Fall back to an actual food item.
-    if (coverItem == null &&
-        entity.items.isNotEmpty) {
+    if (coverItem == null && entity.items.isNotEmpty) {
       coverItem = entity.items.first;
     }
 
@@ -99,24 +99,23 @@ class Meal {
       carbs: entity.exactTotalCarbs,
       fat: entity.exactTotalFat,
 
-      imageUrl: coverFood?.imageUrl,
+      imageUrl: coverFood != null &&
+          _isValidImageUrl(coverFood.imageUrl)
+          ? coverFood.imageUrl?.trim()
+          : null,
 
       assetPath: coverFood == null
           ? null
-          : FoodImageService.assetFor(
-        coverFood.name,
-      ),
+          : FoodImageService.assetForFood(coverFood),
 
       foodEmoji: coverFood == null
           ? null
-          : FoodImageService.emojiFor(
-        coverFood.name,
-        fallback: '🍽️',
-      ),
+          : FoodImageService.emojiForFood(coverFood),
 
-      foodNames: List<String>.unmodifiable(
-        names,
-      ),
+      isCommercialCover: coverFood != null &&
+          FoodImageService.isCommercialFood(coverFood),
+
+      foodNames: List<String>.unmodifiable(names),
 
       itemCount: entity.items.length,
     );
@@ -167,9 +166,7 @@ class Meal {
       return '🍽️';
     }
 
-    return icon.trim().isEmpty
-        ? '🍽️'
-        : icon;
+    return icon.trim().isEmpty ? '🍽️' : icon;
   }
 
   String additionalFoodsLabel({
@@ -239,8 +236,6 @@ class Meal {
       return '';
     }
 
-    // Normalize common uppercase food names
-    // without changing arbitrary brand names.
     const commonNames = <String, String>{
       'APPLE': 'Apple',
       'BANANA': 'Banana',

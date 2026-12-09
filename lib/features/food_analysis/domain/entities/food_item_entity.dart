@@ -1,5 +1,11 @@
 
-enum FoodSortBy { calories, protein, carbs, fat }
+enum FoodSortBy {
+  calories,
+  protein,
+  carbs,
+  fat,
+  relevance,
+}
 
 enum FoodSource {
   mock,
@@ -20,7 +26,9 @@ class FoodItemEntity {
   final String emoji;
   final String category;
   final String servingLabel;
-
+  final String? dataType;
+  final String? brandName;
+  final String? brandOwner;
   final ServingUnit servingUnit;
 
   // Legacy field names retained for compatibility.
@@ -72,6 +80,9 @@ class FoodItemEntity {
     this.externalId,
     this.imageUrl,
     this.barcode,
+    this.dataType,
+    this.brandName,
+    this.brandOwner,
   }) : detailServingGrams =
       detailServingGrams ?? defaultServingGrams,
         fiberPer100g = fiberPer100g ?? 0,
@@ -81,6 +92,13 @@ class FoodItemEntity {
         hasSugarData =
             hasSugarData ?? (sugarPer100g != null);
 
+  String? get brand => brandName ?? brandOwner;
+
+  bool get isBranded =>
+      dataType?.trim().toLowerCase() == 'branded' ||
+          (brandName?.trim().isNotEmpty ?? false) ||
+          (brandOwner?.trim().isNotEmpty ?? false) ||
+          (barcode?.trim().isNotEmpty ?? false);
   // Serving unit helpers.
 
   bool get isLiquid =>

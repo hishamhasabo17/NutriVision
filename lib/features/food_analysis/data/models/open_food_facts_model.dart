@@ -4,7 +4,8 @@ import 'package:nutrivision/features/food_analysis/data/models/food_item_model.d
 import 'package:nutrivision/features/food_analysis/domain/entities/food_item_entity.dart';
 
 class OpenFoodFactsModel extends FoodItemModel {
-  final String? brand;
+
+
 
   const OpenFoodFactsModel({
     required super.id,
@@ -27,8 +28,12 @@ class OpenFoodFactsModel extends FoodItemModel {
     super.externalId,
     super.imageUrl,
     super.barcode,
-    this.brand,
-  }) : super(source: FoodSource.openFoodFacts);
+    String? brand,
+  }) : super(
+    source: FoodSource.openFoodFacts,
+    brandName: brand,
+  );
+
 
   factory OpenFoodFactsModel.fromJson(
       Map<String, dynamic> json,
@@ -226,33 +231,60 @@ class OpenFoodFactsModel extends FoodItemModel {
     return null;
   }
 
+
   static ServingUnit? _readUnitFromText(
       dynamic value,
       ) {
-    final text = _readText(value)?.toLowerCase();
+    final rawText = _readText(value)?.toLowerCase();
 
-    if (text == null) return null;
+    if (rawText == null) return null;
+
+    final text = rawText
+        .replaceAll('٫', '.')
+        .replaceAll('٠', '0')
+        .replaceAll('١', '1')
+        .replaceAll('٢', '2')
+        .replaceAll('٣', '3')
+        .replaceAll('٤', '4')
+        .replaceAll('٥', '5')
+        .replaceAll('٦', '6')
+        .replaceAll('٧', '7')
+        .replaceAll('٨', '8')
+        .replaceAll('٩', '9')
+        .replaceAllMapped(
+      RegExp(r'fl\.?\s*oz\.?'),
+          (_) => 'fl oz',
+    );
 
     final volumePattern = RegExp(
       r'\d+(?:[.,]\d+)?\s*'
-      r'(?:ml|cl|dl|liters?|litres?|l|fl\s*oz)'
+      r'(?:'
+      r'milliliters?|millilitres?|'
+      r'liters?|litres?|'
+      r'fl\s*oz|ml|cl|dl|l'
+      r')'
       r'(?![a-z])',
       caseSensitive: false,
     );
 
     final massPattern = RegExp(
       r'\d+(?:[.,]\d+)?\s*'
-      r'(?:kg|mg|grams?|g|lb|oz)'
+      r'(?:'
+      r'kilograms?|milligrams?|grams?|'
+      r'kg|mg|g|lb|oz'
+      r')'
       r'(?![a-z])',
       caseSensitive: false,
     );
 
     final arabicVolumePattern = RegExp(
-      r'[0-9٠-٩]+\s*(?:ملليلتر|ملل|مل|لتر)',
+      r'\d+(?:[.,]\d+)?\s*'
+      r'(?:ملليلتر|مليلتر|ملل|مل|لتر)',
     );
 
     final arabicMassPattern = RegExp(
-      r'[0-9٠-٩]+\s*(?:كجم|جرام|جم|غ)',
+      r'\d+(?:[.,]\d+)?\s*'
+      r'(?:كيلوجرام|كجم|جرام|جم|غ)',
     );
 
     final hasVolume =
@@ -279,6 +311,7 @@ class OpenFoodFactsModel extends FoodItemModel {
 
     return null;
   }
+
 
   static String? _readText(dynamic value) {
     if (value is! String && value is! num) {
