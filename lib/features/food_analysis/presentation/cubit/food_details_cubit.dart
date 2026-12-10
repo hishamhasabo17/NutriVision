@@ -11,6 +11,7 @@ import 'package:nutrivision/features/food_analysis/presentation/cubit/food_detai
 import 'package:nutrivision/features/meal_tracking/data/datasources/meal_mock_datasource.dart';
 import 'package:nutrivision/features/meal_tracking/domain/entities/meal_entity.dart';
 import 'package:nutrivision/features/meal_tracking/domain/usecases/update_meal_usecase.dart';
+import 'package:nutrivision/features/food_analysis/domain/entities/serving_size_policy.dart';
 
 class FoodDetailsCubit extends Cubit<FoodDetailsState> {
   final GetFoodDetailsUseCase getFoodDetailsUseCase;
@@ -179,13 +180,17 @@ class FoodDetailsCubit extends Cubit<FoodDetailsState> {
     }
   }
 
+
   void updateServingGrams(double grams) {
-    if (isClosed || _isClosing || !grams.isFinite) {
+    if (isClosed ||
+        _isClosing ||
+        !grams.isFinite) {
       return;
     }
 
-    final clamped =
-    grams.clamp(10, 1500).toDouble();
+    final clamped = ServingSizePolicy.clamp(
+      grams,
+    );
 
     emit(
       state.copyWith(
@@ -193,6 +198,7 @@ class FoodDetailsCubit extends Cubit<FoodDetailsState> {
       ),
     );
   }
+
 
   Future<bool> toggleFavorite() async {
     if (isClosed ||

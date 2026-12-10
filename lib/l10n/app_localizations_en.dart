@@ -1309,4 +1309,102 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get persDisclaimer =>
       'Nutrition calculations are estimates, not medical advice.';
+
+  @override
+  String get barcodeCameraPermissionDenied => 'Camera permission denied';
+
+  @override
+  String get barcodeCameraPermissionInstructions =>
+      'Allow camera access in your device or browser settings, then try again.';
+
+  @override
+  String get barcodeCameraUnsupported =>
+      'Barcode scanning is not supported on this device.';
+
+  @override
+  String get barcodeCameraRetry => 'Try camera again';
+
+  @override
+  String get barcodeCameraError =>
+      'Unable to start the camera. Please try again or enter the barcode manually.';
+
+  @override
+  String get manualFoodTitle => 'Add Food Manually';
+
+  @override
+  String get manualFoodHeading => 'Create your own food';
+
+  @override
+  String get manualFoodDescription =>
+      'Enter the nutritional information of your food.';
+
+  @override
+  String get manualFoodName => 'Food name';
+
+  @override
+  String get manualFoodNameHint => 'e.g. Homemade chicken sandwich';
+
+  @override
+  String get manualFoodServingSize => 'Serving size';
+
+  @override
+  String get manualFoodServingUnit => 'Serving unit';
+
+  @override
+  String get manualFoodGrams => 'Grams (g)';
+
+  @override
+  String get manualFoodMilliliters => 'Milliliters (ml)';
+
+  @override
+  String get manualFoodNutrition => 'Nutrition per serving';
+
+  @override
+  String get manualFoodCalories => 'Calories (kcal)';
+
+  @override
+  String get manualFoodProtein => 'Protein (g)';
+
+  @override
+  String get manualFoodCarbs => 'Carbohydrates (g)';
+
+  @override
+  String get manualFoodFat => 'Fat (g)';
+
+  @override
+  String get manualFoodFiber => 'Fiber (g) — optional';
+
+  @override
+  String get manualFoodSugar => 'Sugar (g) — optional';
+
+  @override
+  String get manualFoodSave => 'Save Food';
+
+  @override
+  String get manualFoodSaving => 'Saving food...';
+
+  @override
+  String get manualFoodSaveFailed => 'Unable to save food. Please try again.';
+
+  @override
+  String get manualFoodInvalidName =>
+      'Enter a valid food name (1–120 characters).';
+
+  @override
+  String get manualFoodInvalidServing =>
+      'Enter a serving size between 10 and 1500, with up to two decimal places.';
+
+  @override
+  String get manualFoodInvalidNutrient => 'Enter a valid non-negative number.';
+
+  @override
+  String get manualFoodInvalidNutrition =>
+      'Please check the serving size and nutritional values.';
+
+  @override
+  String get manualFoodSourceNote =>
+      'Nutritional information is provided by you.';
+
+  @override
+  String get manualFoodAddAction => 'Add food manually';
 }

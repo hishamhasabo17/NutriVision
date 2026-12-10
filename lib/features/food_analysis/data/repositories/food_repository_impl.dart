@@ -15,6 +15,7 @@ import 'package:nutrivision/features/food_analysis/data/services/featured_foods_
 import 'package:nutrivision/features/food_analysis/domain/entities/food_item_entity.dart';
 import 'package:nutrivision/features/food_analysis/domain/entities/food_search_page.dart';
 import 'package:nutrivision/features/food_analysis/domain/repositories/food_repository.dart';
+import 'package:nutrivision/features/food_analysis/domain/repositories/manual_food_repository.dart';
 
 /// Stores the exact continuation of a USDA search.
 ///
@@ -70,11 +71,17 @@ class FoodRepositoryImpl
 
   final FeaturedFoodsService? featuredFoodsService;
 
+  final ManualFoodRepository? manualFoodRepository;
+
+  final String? Function()? currentManualUserId;
+
   const FoodRepositoryImpl({
     required this.mockDataSource,
     this.usdaRemoteDataSource,
     this.openFoodFactsRemoteDataSource,
     this.featuredFoodsService,
+    this.manualFoodRepository,
+    this.currentManualUserId,
   });
 
   // --------------------------------------------------
@@ -94,6 +101,22 @@ class FoodRepositoryImpl
   Future<FoodItemEntity?> getFoodById(
       String id,
       ) async {
+    if (id.startsWith('manual_')) {
+      final userId = currentManualUserId?.call();
+
+      if (userId == null ||
+          userId.trim().isEmpty) {
+        return null;
+      }
+
+      final food =
+      await manualFoodRepository?.getFoodById(id);
+
+      _ensureManualUserUnchanged(userId);
+
+      return food;
+    }
+
     if (id.startsWith('usda_')) {
       return usdaRemoteDataSource?.getFoodById(id);
     }
@@ -129,12 +152,63 @@ class FoodRepositoryImpl
   }
 
   // --------------------------------------------------
-  // Existing non-paginated search.
-  // Preserves backward compatibility.
+  // Unified non-paginated search.
   // --------------------------------------------------
 
   @override
   Future<List<FoodItemEntity>> searchFoods({
+    String query = '',
+    String? category,
+    FoodSortBy sortBy = FoodSortBy.relevance,
+  }) async {
+    final userId = currentManualUserId?.call();
+
+    final manualFoods = await _searchManualFoods(
+      query: query,
+      category: category,
+      userId: userId,
+    );
+
+    _ensureManualUserUnchanged(userId);
+
+    late final List<FoodItemEntity> existingFoods;
+
+    try {
+      existingFoods = await _searchExistingFoods(
+        query: query,
+        category: category,
+        sortBy: sortBy,
+      );
+    } on DioException catch (error) {
+      _ensureManualUserUnchanged(userId);
+
+      if (manualFoods.isEmpty ||
+          CancelToken.isCancel(error)) {
+        rethrow;
+      }
+
+      return _mergeManualFoods(
+        manualFoods: manualFoods,
+        existingFoods: const [],
+        sortBy: sortBy,
+      );
+    }
+
+    _ensureManualUserUnchanged(userId);
+
+    return _mergeManualFoods(
+      manualFoods: manualFoods,
+      existingFoods: existingFoods,
+      sortBy: sortBy,
+    );
+  }
+
+  // --------------------------------------------------
+  // Existing non-paginated search.
+  // Preserves backward compatibility.
+  // --------------------------------------------------
+
+  Future<List<FoodItemEntity>> _searchExistingFoods({
     String query = '',
     String? category,
     FoodSortBy sortBy = FoodSortBy.relevance,
@@ -156,6 +230,7 @@ class FoodRepositoryImpl
 
     // An empty search without category filters
     // displays the curated featured foods catalog.
+
     if (trimmedQuery.isEmpty && !hasCategory) {
       return _loadFeaturedFoods(
         sortBy: sortBy,
@@ -164,6 +239,7 @@ class FoodRepositoryImpl
 
     // Preserve explicit mock mode for legacy
     // configurations and existing tests.
+
     if (remote == null) {
       return _searchMockFoods(
         query: translatedQuery,
@@ -219,11 +295,89 @@ class FoodRepositoryImpl
   }
 
   // --------------------------------------------------
-  // Paginated search.
+  // Unified paginated search.
   // --------------------------------------------------
 
   @override
   Future<FoodSearchPage> searchFoodsPage({
+    String query = '',
+    String? category,
+    FoodSortBy sortBy = FoodSortBy.relevance,
+    FoodSearchCursor? cursor,
+    FoodSearchCancellation? cancellation,
+  }) async {
+    cancellation?.throwIfCancelled();
+
+    final userId = currentManualUserId?.call();
+
+    final manualFoods = await _searchManualFoods(
+      query: query,
+      category: category,
+      userId: userId,
+    );
+
+    cancellation?.throwIfCancelled();
+
+    _ensureManualUserUnchanged(userId);
+
+    late final FoodSearchPage existingPage;
+
+    try {
+      existingPage =
+      await _searchExistingFoodsPage(
+        query: query,
+        category: category,
+        sortBy: sortBy,
+        cursor: cursor,
+        cancellation: cancellation,
+      );
+    } on DioException catch (error) {
+      cancellation?.throwIfCancelled();
+
+      _ensureManualUserUnchanged(userId);
+
+      // Preserve existing pagination error handling.
+      // Local fallback is only used on initial search.
+
+      if (cursor != null ||
+          manualFoods.isEmpty ||
+          CancelToken.isCancel(error)) {
+        rethrow;
+      }
+
+      return FoodSearchPage(
+        results: _mergeManualFoods(
+          manualFoods: manualFoods,
+          existingFoods: const [],
+          sortBy: sortBy,
+        ),
+      );
+    }
+
+    cancellation?.throwIfCancelled();
+
+    _ensureManualUserUnchanged(userId);
+
+    if (manualFoods.isEmpty) {
+      return existingPage;
+    }
+
+    return FoodSearchPage(
+      results: _mergeManualFoods(
+        manualFoods: manualFoods,
+        existingFoods: existingPage.results,
+        sortBy: sortBy,
+      ),
+
+      nextCursor: existingPage.nextCursor,
+    );
+  }
+
+  // --------------------------------------------------
+  // Existing paginated search.
+  // --------------------------------------------------
+
+  Future<FoodSearchPage> _searchExistingFoodsPage({
     String query = '',
     String? category,
     FoodSortBy sortBy = FoodSortBy.relevance,
@@ -268,6 +422,7 @@ class FoodRepositoryImpl
     }
 
     // Featured foods are always a single-page result.
+
     if (trimmedQuery.isEmpty &&
         normalizedCategory == null) {
       if (activeCursor != null) {
@@ -289,6 +444,7 @@ class FoodRepositoryImpl
     }
 
     // Preserve explicit mock mode.
+
     if (remote == null) {
       if (activeCursor != null) {
         throw StateError(
@@ -515,6 +671,158 @@ class FoodRepositoryImpl
   }
 
   // --------------------------------------------------
+  // Manual food integration.
+  // --------------------------------------------------
+
+  void _ensureManualUserUnchanged(
+      String? userId,
+      ) {
+    if (currentManualUserId?.call() != userId) {
+      throw StateError(
+        'The active user session has changed.',
+      );
+    }
+  }
+
+  Future<List<FoodItemEntity>> _searchManualFoods({
+    required String query,
+    required String? category,
+    required String? userId,
+  }) async {
+    final repository = manualFoodRepository;
+
+    if (repository == null ||
+        userId == null ||
+        userId.trim().isEmpty) {
+      return const [];
+    }
+
+    final normalizedQuery =
+    query.trim().toLowerCase();
+
+    final normalizedCategory =
+    _normalizeCategory(category);
+
+    // Preserve the curated featured foods catalog.
+
+    if (normalizedQuery.isEmpty &&
+        normalizedCategory == null) {
+      return const [];
+    }
+
+    final translatedQuery =
+    FoodQueryTranslationService.translate(
+      query.trim(),
+    ).trim().toLowerCase();
+
+    final foods = await repository.getFoods();
+
+    _ensureManualUserUnchanged(userId);
+
+    return foods.where((food) {
+      if (food.source != FoodSource.manual) {
+        return false;
+      }
+
+      final foodName =
+      food.name.trim().toLowerCase();
+
+      final foodCategory =
+      food.category.trim().toLowerCase();
+
+      final matchesCategory =
+          normalizedCategory == null ||
+              foodCategory == normalizedCategory;
+
+      if (!matchesCategory) {
+        return false;
+      }
+
+      if (normalizedQuery.isEmpty) {
+        return true;
+      }
+
+      return foodName.contains(normalizedQuery) ||
+          foodCategory.contains(normalizedQuery) ||
+          (translatedQuery.isNotEmpty &&
+              foodName.contains(translatedQuery));
+    }).toList();
+  }
+
+  // --------------------------------------------------
+  // Merge manual foods with existing search results.
+  // --------------------------------------------------
+
+  List<FoodItemEntity> _mergeManualFoods({
+    required List<FoodItemEntity> manualFoods,
+    required List<FoodItemEntity> existingFoods,
+    required FoodSortBy sortBy,
+  }) {
+    if (manualFoods.isEmpty) {
+      return existingFoods;
+    }
+
+    final seenIds = <String>{};
+
+    final merged = <FoodItemEntity>[
+      ...manualFoods,
+      ...existingFoods,
+    ].where(
+          (food) => seenIds.add(food.id),
+    ).toList();
+
+    if (sortBy == FoodSortBy.relevance) {
+      return List<FoodItemEntity>.unmodifiable(
+        merged,
+      );
+    }
+
+    double nutrientValue(FoodItemEntity food) {
+      final amount = food.defaultServingAmount;
+
+      return switch (sortBy) {
+        FoodSortBy.calories =>
+            food.exactCaloriesForGrams(amount),
+
+        FoodSortBy.protein =>
+            food.exactProteinForGrams(amount),
+
+        FoodSortBy.carbs =>
+            food.exactCarbsForGrams(amount),
+
+        FoodSortBy.fat =>
+            food.exactFatForGrams(amount),
+
+        FoodSortBy.relevance => 0.0,
+      };
+    }
+
+    final indices = List<int>.generate(
+      merged.length,
+          (index) => index,
+    );
+
+    indices.sort((a, b) {
+      final comparison =
+      nutrientValue(merged[b]).compareTo(
+        nutrientValue(merged[a]),
+      );
+
+      if (comparison != 0) {
+        return comparison;
+      }
+
+      return a.compareTo(b);
+    });
+
+    return List<FoodItemEntity>.unmodifiable(
+      indices.map(
+            (index) => merged[index],
+      ),
+    );
+  }
+
+  // --------------------------------------------------
   // Shared search helpers.
   // --------------------------------------------------
 
@@ -698,6 +1006,7 @@ class FoodRepositoryImpl
       }
 
       // Keep relevance order when values are equal.
+
       return a.compareTo(b);
     });
 

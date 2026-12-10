@@ -901,9 +901,17 @@ class FoodImageService {
   // Safe emoji lookup using full food identity.
   // --------------------------------------------------
 
+
   static String emojiForFood(
       FoodItemEntity food,
       ) {
+    // Manual foods must not receive speculative
+    // ingredient images or emojis.
+
+    if (food.source == FoodSource.manual) {
+      return food.isLiquid ? '🥤' : '🍽️';
+    }
+
     if (isCommercialFood(food)) {
       return '📦';
     }
@@ -915,8 +923,7 @@ class FoodImageService {
       );
     }
 
-    // Featured foods can use a verified emoji
-    // even when a compatible asset is unavailable.
+    // Featured foods can use verified emojis.
 
     final featuredId = _featuredFoodId(food);
 
@@ -933,6 +940,7 @@ class FoodImageService {
 
     return '🍽️';
   }
+
 
   // --------------------------------------------------
   // Backward compatibility for legacy favorites.
@@ -952,11 +960,18 @@ class FoodImageService {
     return assetFor(name);
   }
 
+
   static String emojiForLegacyFavorite({
     required String id,
     required String name,
     required String fallback,
   }) {
+    if (id.startsWith('manual_')) {
+      return fallback.trim() == '🥤'
+          ? '🥤'
+          : '🍽️';
+    }
+
     if (id.startsWith('off_')) {
       return '📦';
     }
@@ -970,4 +985,5 @@ class FoodImageService {
 
     return '🍽️';
   }
+
 }

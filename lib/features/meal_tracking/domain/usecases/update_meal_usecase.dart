@@ -197,4 +197,32 @@ class UpdateMealUseCase {
       items: items,
     );
   }
+
+
+  Future<void> deleteMeal(String mealId) async {
+    final normalizedId = mealId.trim();
+
+    if (normalizedId.isEmpty) {
+      throw ArgumentError.value(
+        mealId,
+        'mealId',
+        'Meal ID must not be empty.',
+      );
+    }
+
+    final repo = repository;
+
+    final guard = repo is MealSessionGuard
+        ? repo as MealSessionGuard
+        : null;
+
+    final session = guard?.captureSession();
+
+    guard?.ensureSession(session);
+
+    await repo.deleteMeal(normalizedId);
+
+    guard?.ensureSession(session);
+  }
+
 }

@@ -2,12 +2,16 @@
 import 'package:flutter/material.dart';
 import 'package:nutrivision/core/widgets/dev_navigation_hub.dart';
 import 'package:nutrivision/core/widgets/nutri_offline_screen.dart';
+
 import 'package:nutrivision/features/favorites/domain/entities/favorite_item_entity.dart';
 import 'package:nutrivision/features/favorites/presentation/screens/favorites_screen.dart';
+
 import 'package:nutrivision/features/food_analysis/domain/entities/food_item_entity.dart';
 import 'package:nutrivision/features/food_analysis/presentation/screens/food_details_screen.dart';
 import 'package:nutrivision/features/food_analysis/presentation/screens/search_food_screen.dart';
 import 'package:nutrivision/features/food_analysis/presentation/screens/barcode_lookup_screen.dart';
+import 'package:nutrivision/features/food_analysis/presentation/screens/manual_food_entry_screen.dart';
+
 import 'package:nutrivision/features/meal_tracking/data/datasources/meal_mock_datasource.dart';
 import 'package:nutrivision/features/meal_tracking/presentation/screens/meal_details_screen.dart';
 import 'package:nutrivision/features/recommendations/presentation/screens/recipe_details_screen.dart';
@@ -24,6 +28,14 @@ class BarcodeLookupArgs {
   final String? targetMealId;
 
   const BarcodeLookupArgs({
+    this.targetMealId,
+  });
+}
+
+class ManualFoodEntryArgs {
+  final String? targetMealId;
+
+  const ManualFoodEntryArgs({
     this.targetMealId,
   });
 }
@@ -68,12 +80,21 @@ class AppRoutes {
   AppRoutes._();
 
   static const String homeHub = '/';
+
   static const String searchFood = '/search-food';
+
   static const String barcodeLookup = '/barcode-lookup';
+
+  static const String manualFoodEntry = '/manual-food-entry';
+
   static const String foodDetails = '/food-details';
+
   static const String mealDetails = '/meal-details';
+
   static const String recipeDetails = '/recipe-details';
+
   static const String favorites = '/favorites';
+
   static const String offline = '/offline';
 
   static Route<dynamic> onGenerateRoute(
@@ -104,6 +125,17 @@ class AppRoutes {
         return MaterialPageRoute<void>(
           settings: settings,
           builder: (_) => BarcodeLookupScreen(
+            targetMealId: args?.targetMealId,
+          ),
+        );
+
+      case manualFoodEntry:
+        final args =
+        settings.arguments as ManualFoodEntryArgs?;
+
+        return MaterialPageRoute<bool>(
+          settings: settings,
+          builder: (_) => ManualFoodEntryScreen(
             targetMealId: args?.targetMealId,
           ),
         );

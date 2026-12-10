@@ -2557,6 +2557,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nutrition calculations are estimates, not medical advice.'**
   String get persDisclaimer;
+
+  /// No description provided for @barcodeCameraPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera permission denied'**
+  String get barcodeCameraPermissionDenied;
+
+  /// No description provided for @barcodeCameraPermissionInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow camera access in your device or browser settings, then try again.'**
+  String get barcodeCameraPermissionInstructions;
+
+  /// No description provided for @barcodeCameraUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Barcode scanning is not supported on this device.'**
+  String get barcodeCameraUnsupported;
+
+  /// No description provided for @barcodeCameraRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try camera again'**
+  String get barcodeCameraRetry;
+
+  /// No description provided for @barcodeCameraError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to start the camera. Please try again or enter the barcode manually.'**
+  String get barcodeCameraError;
+
+  /// No description provided for @manualFoodTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Food Manually'**
+  String get manualFoodTitle;
+
+  /// No description provided for @manualFoodHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your own food'**
+  String get manualFoodHeading;
+
+  /// No description provided for @manualFoodDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the nutritional information of your food.'**
+  String get manualFoodDescription;
+
+  /// No description provided for @manualFoodName.
+  ///
+  /// In en, this message translates to:
+  /// **'Food name'**
+  String get manualFoodName;
+
+  /// No description provided for @manualFoodNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Homemade chicken sandwich'**
+  String get manualFoodNameHint;
+
+  /// No description provided for @manualFoodServingSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Serving size'**
+  String get manualFoodServingSize;
+
+  /// No description provided for @manualFoodServingUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Serving unit'**
+  String get manualFoodServingUnit;
+
+  /// No description provided for @manualFoodGrams.
+  ///
+  /// In en, this message translates to:
+  /// **'Grams (g)'**
+  String get manualFoodGrams;
+
+  /// No description provided for @manualFoodMilliliters.
+  ///
+  /// In en, this message translates to:
+  /// **'Milliliters (ml)'**
+  String get manualFoodMilliliters;
+
+  /// No description provided for @manualFoodNutrition.
+  ///
+  /// In en, this message translates to:
+  /// **'Nutrition per serving'**
+  String get manualFoodNutrition;
+
+  /// No description provided for @manualFoodCalories.
+  ///
+  /// In en, this message translates to:
+  /// **'Calories (kcal)'**
+  String get manualFoodCalories;
+
+  /// No description provided for @manualFoodProtein.
+  ///
+  /// In en, this message translates to:
+  /// **'Protein (g)'**
+  String get manualFoodProtein;
+
+  /// No description provided for @manualFoodCarbs.
+  ///
+  /// In en, this message translates to:
+  /// **'Carbohydrates (g)'**
+  String get manualFoodCarbs;
+
+  /// No description provided for @manualFoodFat.
+  ///
+  /// In en, this message translates to:
+  /// **'Fat (g)'**
+  String get manualFoodFat;
+
+  /// No description provided for @manualFoodFiber.
+  ///
+  /// In en, this message translates to:
+  /// **'Fiber (g) — optional'**
+  String get manualFoodFiber;
+
+  /// No description provided for @manualFoodSugar.
+  ///
+  /// In en, this message translates to:
+  /// **'Sugar (g) — optional'**
+  String get manualFoodSugar;
+
+  /// No description provided for @manualFoodSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Food'**
+  String get manualFoodSave;
+
+  /// No description provided for @manualFoodSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving food...'**
+  String get manualFoodSaving;
+
+  /// No description provided for @manualFoodSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to save food. Please try again.'**
+  String get manualFoodSaveFailed;
+
+  /// No description provided for @manualFoodInvalidName.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid food name (1–120 characters).'**
+  String get manualFoodInvalidName;
+
+  /// No description provided for @manualFoodInvalidServing.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a serving size between 10 and 1500, with up to two decimal places.'**
+  String get manualFoodInvalidServing;
+
+  /// No description provided for @manualFoodInvalidNutrient.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid non-negative number.'**
+  String get manualFoodInvalidNutrient;
+
+  /// No description provided for @manualFoodInvalidNutrition.
+  ///
+  /// In en, this message translates to:
+  /// **'Please check the serving size and nutritional values.'**
+  String get manualFoodInvalidNutrition;
+
+  /// No description provided for @manualFoodSourceNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Nutritional information is provided by you.'**
+  String get manualFoodSourceNote;
+
+  /// No description provided for @manualFoodAddAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add food manually'**
+  String get manualFoodAddAction;
 }
 
 class _AppLocalizationsDelegate

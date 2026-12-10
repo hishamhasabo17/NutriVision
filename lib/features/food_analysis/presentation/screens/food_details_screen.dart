@@ -18,6 +18,7 @@ import 'package:nutrivision/l10n/app_localizations.dart';
 import 'package:nutrivision/features/food_analysis/presentation/localization/food_localization.dart';
 import 'package:nutrivision/core/services/food_image_service.dart';
 import 'package:nutrivision/core/widgets/food_image_widget.dart';
+import 'package:nutrivision/features/food_analysis/domain/entities/serving_size_policy.dart';
 class FoodDetailsScreen extends StatelessWidget {
   final String foodId;
   final FoodItemEntity? initialFood;
@@ -55,14 +56,26 @@ class _FoodDetailsView extends StatelessWidget {
     this.targetMealId,
   });
 
+
   Future<void> _onToggleFavorite(
       BuildContext context,
       ) async {
     final cubit = context.read<FoodDetailsCubit>();
 
+    if (cubit.isClosed ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+
     await cubit.toggleFavorite();
 
-    if (!context.mounted) return;
+    if (!context.mounted || cubit.isClosed) {
+      return;
+    }
+
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
 
     final l10n = AppLocalizations.of(context);
 
@@ -78,6 +91,7 @@ class _FoodDetailsView extends StatelessWidget {
       );
     }
   }
+
 
 
 
@@ -114,19 +128,33 @@ class _FoodDetailsView extends StatelessWidget {
   }
 
 
+
   Future<void> _onAddToMeal(
       BuildContext context,
       ) async {
-    final updatedMeal =
-    await context.read<FoodDetailsCubit>().addToMeal(
+    final cubit = context.read<FoodDetailsCubit>();
+
+    if (cubit.isClosed ||
+        cubit.state.isAddingToMeal ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+
+    final updatedMeal = await cubit.addToMeal(
       mealId: targetMealId,
     );
 
-    if (!context.mounted) return;
+    if (!context.mounted || cubit.isClosed) {
+      return;
+    }
+
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+
+    final l10n = AppLocalizations.of(context);
 
     if (updatedMeal == null) {
-      final l10n = AppLocalizations.of(context);
-
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(l10n.failedToAddFood),
@@ -136,8 +164,6 @@ class _FoodDetailsView extends StatelessWidget {
 
       return;
     }
-
-    final l10n = AppLocalizations.of(context);
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -156,6 +182,7 @@ class _FoodDetailsView extends StatelessWidget {
       ),
     );
   }
+
 
   @override
   Widget build(BuildContext context) {
@@ -617,8 +644,11 @@ class _ServingSizeSheet extends StatefulWidget {
 
 class _ServingSizeSheetState
     extends State<_ServingSizeSheet> {
-  static const double _minAmount = 10;
-  static const double _maxAmount = 1500;
+  static const double _minAmount =
+      ServingSizePolicy.minAmount;
+
+  static const double _maxAmount =
+      ServingSizePolicy.maxAmount;
 
   late final TextEditingController _controller;
 
@@ -678,20 +708,29 @@ class _ServingSizeSheetState
         .replaceAll(',', '.');
   }
 
+
   void _onAmountChanged(String input) {
     final normalized = _normalizeInput(input);
 
+    final decimalPlaces =
+        ServingSizePolicy.maxDecimalPlaces;
+
+    final pattern =
+        r'^\d+(?:\.\d{0,' +
+            decimalPlaces.toString() +
+            r'})?$';
+
     final hasValidFormat = RegExp(
-      r'^\d+(?:\.\d{0,2})?$',
+      pattern,
     ).hasMatch(normalized);
 
     final parsed = double.tryParse(normalized);
 
     final valid = hasValidFormat &&
         parsed != null &&
-        parsed.isFinite &&
-        parsed >= _minAmount &&
-        parsed <= _maxAmount;
+        ServingSizePolicy.isValidManualServing(
+          parsed,
+        );
 
     setState(() {
       _isValid = valid;
@@ -702,11 +741,17 @@ class _ServingSizeSheetState
     });
   }
 
+
+
   void _selectAmount(double amount) {
+    if (!amount.isFinite) {
+      return;
+    }
+
     setState(() {
-      _amount = amount
-          .clamp(_minAmount, _maxAmount)
-          .toDouble();
+      _amount = ServingSizePolicy.clamp(
+        amount,
+      );
 
       _isValid = true;
 
@@ -719,6 +764,7 @@ class _ServingSizeSheetState
           );
     });
   }
+
 
   void _apply() {
     if (!_isValid) return;
@@ -760,8 +806,10 @@ class _ServingSizeSheetState
     }
 
     final validationMessage = isArabic
-        ? 'أدخل كمية من 10 إلى 1500 $unitLabel'
-        : 'Enter an amount from 10 to 1500 $unitLabel';
+        ? 'أدخل كمية من ${formatAmount(_minAmount)} '
+        'إلى ${formatAmount(_maxAmount)} $unitLabel'
+        : 'Enter an amount from ${formatAmount(_minAmount)} '
+        'to ${formatAmount(_maxAmount)} $unitLabel';
 
     final keyboardInset =
         MediaQuery.viewInsetsOf(context).bottom;
@@ -895,7 +943,7 @@ class _ServingSizeSheetState
               value: _amount,
               min: _minAmount,
               max: _maxAmount,
-              divisions: 149,
+              divisions: ServingSizePolicy.sliderDivisions,
               activeColor: context.nutriPrimary,
               label:
               '${formatAmount(_amount)} $unitLabel',

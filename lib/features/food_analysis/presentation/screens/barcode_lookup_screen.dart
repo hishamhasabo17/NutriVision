@@ -10,7 +10,7 @@ import 'package:nutrivision/core/widgets/nutri_card.dart';
 import 'package:nutrivision/features/food_analysis/presentation/cubit/barcode_lookup_cubit.dart';
 import 'package:nutrivision/features/food_analysis/presentation/cubit/barcode_lookup_state.dart';
 import 'package:nutrivision/l10n/app_localizations.dart';
-
+import 'package:nutrivision/core/services/barcode_platform_service.dart';
 import 'package:nutrivision/features/food_analysis/presentation/screens/barcode_scanner_screen.dart';
 
 class BarcodeLookupScreen extends StatelessWidget {
@@ -56,22 +56,51 @@ class _BarcodeLookupViewState
   }
 
 
+
   void _lookupBarcode(BuildContext context) {
+    if (!mounted ||
+        _isScannerOpen ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+
+    final cubit = context.read<BarcodeLookupCubit>();
+
+    if (cubit.isClosed || cubit.state.isLoading) {
+      return;
+    }
+
     FocusScope.of(context).unfocus();
 
-    context.read<BarcodeLookupCubit>().lookupBarcode(
+    cubit.lookupBarcode(
       _barcodeController.text,
     );
   }
 
+
   bool _isScannerOpen = false;
 
+
   Future<void> _openBarcodeScanner() async {
-    if (_isScannerOpen) return;
+    if (!mounted || _isScannerOpen) return;
 
     final cubit = context.read<BarcodeLookupCubit>();
 
-    if (cubit.state.isLoading) return;
+    if (cubit.isClosed || cubit.state.isLoading) {
+      return;
+    }
+
+    if (!BarcodePlatformService.isCameraSupported) {
+      final l10n = AppLocalizations.of(context);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.cameraUnavailable),
+        ),
+      );
+
+      return;
+    }
 
     FocusScope.of(context).unfocus();
 
@@ -91,13 +120,17 @@ class _BarcodeLookupViewState
         return;
       }
 
-      _barcodeController.text = barcode;
+      final normalizedBarcode =
+      BarcodeLookupCubit.normalizeBarcode(barcode);
 
-      await cubit.lookupBarcode(barcode);
+      _barcodeController.text = normalizedBarcode;
+
+      await cubit.lookupBarcode(normalizedBarcode);
     } finally {
       _isScannerOpen = false;
     }
   }
+
 
 
   String? _statusMessage(
@@ -126,6 +159,8 @@ class _BarcodeLookupViewState
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final primaryColor = theme.colorScheme.primary;
+    final isCameraSupported =
+        BarcodePlatformService.isCameraSupported;
 
     return Scaffold(
       backgroundColor: context.nutriBackground,
@@ -138,10 +173,17 @@ class _BarcodeLookupViewState
           current.isSuccess &&
               !previous.isSuccess,
 
+
           listener: (context, state) {
             final food = state.food;
 
-            if (food == null) return;
+            if (food == null || !context.mounted) {
+              return;
+            }
+
+            if (ModalRoute.of(context)?.isCurrent != true) {
+              return;
+            }
 
             Navigator.pushNamed(
               context,
@@ -153,6 +195,7 @@ class _BarcodeLookupViewState
               ),
             );
           },
+
 
           builder: (context, state) {
             final statusMessage = _statusMessage(
@@ -258,17 +301,22 @@ class _BarcodeLookupViewState
                   SizedBox(
                     height: 54,
                     child: FilledButton.icon(
-                      onPressed: state.isLoading
+                      onPressed: state.isLoading || !isCameraSupported
                           ? null
                           : _openBarcodeScanner,
 
-                      icon: const Icon(
-                        Icons.camera_alt_rounded,
+                      icon: Icon(
+                        isCameraSupported
+                            ? Icons.camera_alt_rounded
+                            : Icons.no_photography_outlined,
                         size: 24,
                       ),
 
                       label: Text(
-                        l10n.openBarcodeCamera,
+                        isCameraSupported
+                            ? l10n.openBarcodeCamera
+                            : l10n.cameraUnavailable,
+                        textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -282,6 +330,20 @@ class _BarcodeLookupViewState
                       ),
                     ),
                   ),
+
+                  if (!isCameraSupported) ...[
+                    const SizedBox(height: 12),
+
+                    Text(
+                      l10n.enterBarcodeManually,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: context.nutriTextSecondary,
+                      ),
+                    ),
+                  ],
 
                   const SizedBox(height: 20),
 
@@ -350,12 +412,24 @@ class _BarcodeLookupViewState
                           TextDirection.ltr,
 
                           inputFormatters: [
-                            FilteringTextInputFormatter
-                                .digitsOnly,
-
-                            LengthLimitingTextInputFormatter(
-                              14,
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9٠-٩۰-۹]'),
                             ),
+
+                            TextInputFormatter.withFunction(
+                                  (oldValue, newValue) {
+                                final normalized =
+                                BarcodeLookupCubit.normalizeBarcode(
+                                  newValue.text,
+                                );
+
+                                return newValue.copyWith(
+                                  text: normalized,
+                                );
+                              },
+                            ),
+
+                            LengthLimitingTextInputFormatter(14),
                           ],
 
                           style: TextStyle(

@@ -1,4 +1,3 @@
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
@@ -23,6 +22,9 @@ import '../../../meal_tracking/models/meal.dart';
 import '../widgets/home_widgets.dart';
 import '../widgets/no_meals_state.dart';
 import '../widgets/home_goals_status.dart';
+import 'package:nutrivision/core/routes/app_navigation.dart';
+import 'package:nutrivision/features/meal_history/view/meal_history_screen.dart';
+
 // Enable Firestore-backed Home.
 const bool kUseLiveHome = true;
 
@@ -366,6 +368,7 @@ class _UserProfileGreetingState
         '';
   }
 
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<UserProfile>(
@@ -546,6 +549,25 @@ class _HomeContent extends StatelessWidget {
         HomeGoalsStatus.unavailable,
     this.onRetryGoals,
   });
+  void _openAllMeals(BuildContext context) {
+    final callback = onSeeAllMeals;
+
+    if (callback != null) {
+      callback();
+      return;
+    }
+
+    if (AppNavigation.hasMainNavigation(context)) {
+      AppNavigation.goMeals(context);
+      return;
+    }
+
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const MealHistoryScreen(),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -774,7 +796,7 @@ class _HomeContent extends StatelessWidget {
                   ),
 
                   GestureDetector(
-                    onTap: onSeeAllMeals,
+                    onTap: () => _openAllMeals(context),
 
                     child: Text(
                       arabic

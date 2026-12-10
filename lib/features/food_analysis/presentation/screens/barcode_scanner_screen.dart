@@ -18,69 +18,381 @@ class BarcodeScannerScreen extends StatefulWidget {
 }
 
 class _BarcodeScannerScreenState
-    extends State<BarcodeScannerScreen> {
+    extends State<BarcodeScannerScreen>
+    with WidgetsBindingObserver {
   final MobileScannerController _controller =
   MobileScannerController(
+    autoStart: false,
     facing: CameraFacing.back,
-
     detectionSpeed: DetectionSpeed.noDuplicates,
-
     formats: const [
       BarcodeFormat.ean8,
       BarcodeFormat.ean13,
       BarcodeFormat.upcA,
       BarcodeFormat.itf14,
     ],
-
     returnImage: false,
   );
 
   bool _hasScanned = false;
+
   bool _cameraActionInProgress = false;
+
+  bool _isDisposing = false;
+
+  bool _isAppActive = true;
+
+  bool _isRetryingCamera = false;
+
+  bool _isStartingCamera = false;
+
+  MobileScannerErrorCode? _cameraErrorCode;
+
+  Future<void> _cameraQueue = Future<void>.value();
+
+  // --------------------------------------------------
+  // Camera lifecycle initialization.
+  // --------------------------------------------------
+
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addObserver(this);
+
+    final lifecycleState =
+        WidgetsBinding.instance.lifecycleState;
+
+    _isAppActive =
+        lifecycleState == null ||
+            lifecycleState == AppLifecycleState.resumed;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _isDisposing) return;
+
+      unawaited(_syncCamera());
+    });
+  }
+
+  // --------------------------------------------------
+  // Serialize camera operations.
+  // --------------------------------------------------
+
+  Future<void> _enqueueCameraOperation(
+      Future<void> Function() operation,
+      ) {
+    final next = _cameraQueue.then<void>((_) async {
+      await operation();
+    });
+
+    _cameraQueue = next.then<void>(
+          (_) {},
+      onError: (Object error, StackTrace stackTrace) {},
+    );
+
+    return next;
+  }
+
+  // --------------------------------------------------
+  // Camera error state.
+  // --------------------------------------------------
+
+  void _setCameraError(
+      MobileScannerErrorCode? errorCode,
+      ) {
+    if (!mounted ||
+        _isDisposing ||
+        _cameraErrorCode == errorCode) {
+      return;
+    }
+
+    setState(() {
+      _cameraErrorCode = errorCode;
+    });
+  }
+
+  // --------------------------------------------------
+  // Start camera safely.
+  // --------------------------------------------------
+
+  Future<void> _startCamera() async {
+    if (!mounted ||
+        _isDisposing ||
+        _hasScanned ||
+        !_isAppActive ||
+        _isStartingCamera) {
+      return;
+    }
+
+    _isStartingCamera = true;
+
+    try {
+      _setCameraError(null);
+
+      await _controller.start();
+
+      if (!mounted || _isDisposing) return;
+
+      final scannerState = _controller.value;
+
+      if (scannerState.error != null) {
+        _setCameraError(
+          scannerState.error!.errorCode,
+        );
+      } else if (scannerState.isRunning) {
+        _setCameraError(null);
+      } else if (!scannerState.hasCameraPermission) {
+        _setCameraError(
+          MobileScannerErrorCode.permissionDenied,
+        );
+      } else {
+        _setCameraError(
+          MobileScannerErrorCode.genericError,
+        );
+      }
+
+      // Lifecycle may change during initialization.
+
+      if (_isDisposing ||
+          !_isAppActive ||
+          _hasScanned) {
+        if (_controller.value.isRunning) {
+          await _controller.stop();
+        }
+      }
+    } on MobileScannerException catch (error) {
+      _setCameraError(error.errorCode);
+
+      debugPrint(
+        'Barcode camera error: ${error.errorCode}',
+      );
+    } catch (error, stackTrace) {
+      _setCameraError(
+        MobileScannerErrorCode.genericError,
+      );
+
+      debugPrint(
+        'Unable to start barcode camera: $error',
+      );
+
+      debugPrintStack(
+        stackTrace: stackTrace,
+      );
+    } finally {
+      _isStartingCamera = false;
+    }
+  }
+
+  // --------------------------------------------------
+  // Synchronize camera lifecycle.
+  // --------------------------------------------------
+
+  Future<void> _syncCamera() {
+    return _enqueueCameraOperation(() async {
+      if (!mounted || _isDisposing) return;
+
+      final shouldRun =
+          _isAppActive && !_hasScanned;
+
+      try {
+        if (shouldRun) {
+          if (_cameraErrorCode != null) {
+            return;
+          }
+
+          if (!_controller.value.isRunning) {
+            await _startCamera();
+          }
+        } else {
+          if (_controller.value.isRunning) {
+            await _controller.stop();
+          }
+        }
+      } catch (error, stackTrace) {
+        debugPrint(
+          'Barcode camera lifecycle error: $error',
+        );
+
+        debugPrintStack(
+          stackTrace: stackTrace,
+        );
+      }
+    });
+  }
+
+  // --------------------------------------------------
+  // Application lifecycle observer.
+  // --------------------------------------------------
+
+  @override
+  void didChangeAppLifecycleState(
+      AppLifecycleState state,
+      ) {
+    if (_isDisposing || _hasScanned) return;
+
+    _isAppActive =
+        state == AppLifecycleState.resumed;
+
+    // Permission dialogs temporarily change the
+    // application lifecycle during initialization.
+
+    if (_isStartingCamera) {
+      return;
+    }
+
+    if (!_isAppActive &&
+        !_controller.value.hasCameraPermission) {
+      return;
+    }
+
+    // Avoid repeatedly requesting permission
+    // after the user has denied it.
+    //
+    // The user can grant permission in settings
+    // and explicitly retry the camera.
+
+    unawaited(_syncCamera());
+  }
+
+  // --------------------------------------------------
+  // Retry camera initialization.
+  // --------------------------------------------------
+
+  Future<void> _retryCamera() async {
+    if (!mounted ||
+        _isDisposing ||
+        _hasScanned ||
+        !_isAppActive ||
+        _isRetryingCamera ||
+        _cameraActionInProgress) {
+      return;
+    }
+
+    setState(() {
+      _isRetryingCamera = true;
+    });
+
+    try {
+      await _enqueueCameraOperation(() async {
+        if (!mounted ||
+            _isDisposing ||
+            _hasScanned ||
+            !_isAppActive) {
+          return;
+        }
+
+        if (_controller.value.isRunning) {
+          await _controller.stop();
+        }
+
+        await _startCamera();
+      });
+    } on MobileScannerException catch (error) {
+      _setCameraError(error.errorCode);
+    } catch (error) {
+      _setCameraError(
+        MobileScannerErrorCode.genericError,
+      );
+
+      debugPrint(
+        'Barcode camera retry failed: $error',
+      );
+    } finally {
+      if (mounted && !_isDisposing) {
+        setState(() {
+          _isRetryingCamera = false;
+        });
+      }
+    }
+  }
+
+  // --------------------------------------------------
+  // Barcode detection.
+  // --------------------------------------------------
 
   Future<void> _onDetect(
       BarcodeCapture capture,
       ) async {
-    if (!mounted || _hasScanned) return;
+    if (!mounted ||
+        _isDisposing ||
+        _hasScanned ||
+        !_isAppActive ||
+        _isRetryingCamera ||
+        _cameraActionInProgress) {
+      return;
+    }
+
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
 
     for (final barcode in capture.barcodes) {
-      final value = barcode.rawValue?.trim();
+      final rawValue = barcode.rawValue;
 
-      if (value == null || value.isEmpty) {
+      if (rawValue == null) {
         continue;
       }
 
-      // Validate barcode format and checksum.
-      if (!BarcodeLookupCubit.isValidBarcode(value)) {
+      final value =
+      BarcodeLookupCubit.normalizeBarcode(
+        rawValue,
+      );
+
+      if (value.isEmpty ||
+          !BarcodeLookupCubit.isValidBarcode(value)) {
         continue;
       }
 
-      // Prevent duplicate scanner callbacks.
+      // Prevent duplicate barcode detection.
+
       _hasScanned = true;
 
       try {
-        await _controller.stop();
-      } catch (_) {
-        // The camera may already be stopped.
+        await _enqueueCameraOperation(() async {
+          if (_isDisposing) return;
+
+          if (_controller.value.isRunning) {
+            await _controller.stop();
+          }
+        });
+      } catch (error) {
+        debugPrint(
+          'Unable to stop barcode camera: $error',
+        );
       }
 
-      if (!mounted) return;
-
-      if (ModalRoute.of(context)?.isCurrent != true) {
+      if (!mounted || _isDisposing) {
         return;
       }
 
-      // Return the barcode to the lookup screen.
+      if (ModalRoute.of(context)?.isCurrent != true) {
+        _hasScanned = false;
+
+        unawaited(_syncCamera());
+
+        return;
+      }
+
       Navigator.of(context).pop(value);
 
       return;
     }
   }
 
+  // --------------------------------------------------
+  // Safe camera controls.
+  // --------------------------------------------------
+
   Future<void> _runCameraAction(
       Future<void> Function() action,
       ) async {
-    if (_hasScanned || _cameraActionInProgress) {
+    if (!mounted ||
+        _isDisposing ||
+        _hasScanned ||
+        !_isAppActive ||
+        _isRetryingCamera ||
+        _cameraActionInProgress ||
+        !_controller.value.isRunning) {
       return;
     }
 
@@ -89,19 +401,33 @@ class _BarcodeScannerScreenState
     });
 
     try {
-      await action();
+      await _enqueueCameraOperation(() async {
+        if (!mounted ||
+            _isDisposing ||
+            _hasScanned ||
+            !_isAppActive ||
+            !_controller.value.isRunning) {
+          return;
+        }
+
+        await action();
+      });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || _isDisposing) {
+        return;
+      }
 
       final l10n = AppLocalizations.of(context);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(l10n.cameraActionFailed),
+          content: Text(
+            l10n.cameraActionFailed,
+          ),
         ),
       );
     } finally {
-      if (mounted) {
+      if (mounted && !_isDisposing) {
         setState(() {
           _cameraActionInProgress = false;
         });
@@ -109,14 +435,218 @@ class _BarcodeScannerScreenState
     }
   }
 
+  // --------------------------------------------------
+  // Camera error UI.
+  // --------------------------------------------------
+
+  Widget _buildCameraError(
+      BuildContext context,
+      MobileScannerErrorCode errorCode,
+      ) {
+    final l10n = AppLocalizations.of(context);
+
+    final isPermissionDenied =
+        errorCode ==
+            MobileScannerErrorCode.permissionDenied;
+
+    final isUnsupported =
+        errorCode ==
+            MobileScannerErrorCode.unsupported;
+
+    final String title;
+
+    final String description;
+
+    final IconData icon;
+
+    if (isPermissionDenied) {
+      title = l10n.barcodeCameraPermissionDenied;
+
+      description =
+          l10n.barcodeCameraPermissionInstructions;
+
+      icon = Icons.lock_outline_rounded;
+    } else if (isUnsupported) {
+      title = l10n.cameraUnavailable;
+
+      description =
+          l10n.barcodeCameraUnsupported;
+
+      icon = Icons.no_photography_outlined;
+    } else {
+      title = l10n.cameraUnavailable;
+
+      description = l10n.barcodeCameraError;
+
+      icon = Icons.videocam_off_outlined;
+    }
+
+    return ColoredBox(
+      color: const Color(0xFF242B26),
+
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+
+            children: [
+              Container(
+                width: 76,
+                height: 76,
+
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(
+                    alpha: 0.08,
+                  ),
+
+                  shape: BoxShape.circle,
+                ),
+
+                child: Icon(
+                  icon,
+
+                  size: 38,
+
+                  color: isPermissionDenied
+                      ? const Color(0xFFFFCA68)
+                      : Colors.white70,
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              Text(
+                title,
+
+                textAlign: TextAlign.center,
+
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              Text(
+                description,
+
+                textAlign: TextAlign.center,
+
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 14,
+                  height: 1.5,
+                ),
+              ),
+
+              if (!isUnsupported) ...[
+                const SizedBox(height: 24),
+
+                SizedBox(
+                  width: double.infinity,
+
+                  child: FilledButton.icon(
+                    onPressed: _isRetryingCamera
+                        ? null
+                        : () {
+                      unawaited(
+                        _retryCamera(),
+                      );
+                    },
+
+                    icon: _isRetryingCamera
+                        ? const SizedBox(
+                      width: 18,
+                      height: 18,
+
+                      child:
+                      CircularProgressIndicator(
+                        strokeWidth: 2,
+                      ),
+                    )
+                        : const Icon(
+                      Icons.refresh_rounded,
+                    ),
+
+                    label: Text(
+                      l10n.barcodeCameraRetry,
+
+                      textAlign: TextAlign.center,
+                    ),
+
+                    style: FilledButton.styleFrom(
+                      backgroundColor:
+                      const Color(0xFF167D5A),
+
+                      foregroundColor: Colors.white,
+
+                      padding:
+                      const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+
+                      shape: RoundedRectangleBorder(
+                        borderRadius:
+                        BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // --------------------------------------------------
+  // Release camera resources.
+  // --------------------------------------------------
+
   @override
   void dispose() {
+    _isDisposing = true;
+
     _hasScanned = true;
 
-    unawaited(_controller.dispose());
+    _isAppActive = false;
+
+    WidgetsBinding.instance.removeObserver(this);
+
+    unawaited(
+      _enqueueCameraOperation(() async {
+        try {
+          if (_controller.value.isRunning) {
+            await _controller.stop();
+          }
+        } catch (error) {
+          debugPrint(
+            'Camera stop during disposal failed: $error',
+          );
+        } finally {
+          try {
+            await _controller.dispose();
+          } catch (error) {
+            debugPrint(
+              'Camera disposal failed: $error',
+            );
+          }
+        }
+      }),
+    );
 
     super.dispose();
   }
+
+  // --------------------------------------------------
+  // Scanner screen.
+  // --------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
@@ -129,12 +659,16 @@ class _BarcodeScannerScreenState
 
       appBar: AppBar(
         backgroundColor: const Color(0xFF101411),
+
         foregroundColor: Colors.white,
+
         elevation: 0,
+
         surfaceTintColor: Colors.transparent,
 
         title: Text(
           l10n.scanBarcode,
+
           style: const TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w800,
@@ -148,10 +682,14 @@ class _BarcodeScannerScreenState
         child: Column(
           children: [
             // Camera preview.
+
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  20, 12, 20, 0,
+                  20,
+                  12,
+                  20,
+                  0,
                 ),
 
                 child: ClipRRect(
@@ -183,6 +721,8 @@ class _BarcodeScannerScreenState
                           MobileScanner(
                             controller: _controller,
 
+                            useAppLifecycleState: false,
+
                             fit: BoxFit.cover,
 
                             scanWindow: scanWindow,
@@ -195,56 +735,15 @@ class _BarcodeScannerScreenState
 
                             errorBuilder:
                                 (context, error) {
-                              return ColoredBox(
+                              return const ColoredBox(
                                 color:
-                                const Color(0xFF242B26),
-
-                                child: Center(
-                                  child: Padding(
-                                    padding:
-                                    const EdgeInsets.all(
-                                      24,
-                                    ),
-
-                                    child: Column(
-                                      mainAxisSize:
-                                      MainAxisSize.min,
-
-                                      children: [
-                                        const Icon(
-                                          Icons
-                                              .no_photography_outlined,
-
-                                          size: 54,
-                                          color: Colors.white70,
-                                        ),
-
-                                        const SizedBox(
-                                          height: 16,
-                                        ),
-
-                                        Text(
-                                          l10n.cameraUnavailable,
-
-                                          textAlign:
-                                          TextAlign.center,
-
-                                          style:
-                                          const TextStyle(
-                                            color:
-                                            Colors.white,
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
+                                Color(0xFF242B26),
                               );
                             },
                           ),
 
-                          // Scanner overlay.
+                          // Camera status and overlay.
+
                           ValueListenableBuilder<
                               MobileScannerState>(
                             valueListenable:
@@ -252,8 +751,28 @@ class _BarcodeScannerScreenState
 
                             builder:
                                 (context, state, child) {
-                              if (!state.isRunning ||
-                                  state.error != null) {
+                              final errorCode =
+                                  _cameraErrorCode ??
+                                      state.error?.errorCode;
+
+                              if (errorCode != null) {
+                                return _buildCameraError(
+                                  context,
+                                  errorCode,
+                                );
+                              }
+
+                              if (!state.isRunning) {
+                                if (_isAppActive &&
+                                    !_hasScanned) {
+                                  return const Center(
+                                    child:
+                                    CircularProgressIndicator(
+                                      color: accentColor,
+                                    ),
+                                  );
+                                }
+
                                 return const SizedBox.shrink();
                               }
 
@@ -280,6 +799,8 @@ class _BarcodeScannerScreenState
             ),
 
             const SizedBox(height: 20),
+
+            // Scanner instructions.
 
             Padding(
               padding: const EdgeInsets.symmetric(
@@ -321,18 +842,22 @@ class _BarcodeScannerScreenState
             const SizedBox(height: 20),
 
             // Camera controls.
+
             ValueListenableBuilder<MobileScannerState>(
               valueListenable: _controller,
 
               builder: (context, state, child) {
                 final torchAvailable =
-                    state.torchState ==
-                        TorchState.on ||
-                        state.torchState ==
-                            TorchState.off;
+                    state.torchState == TorchState.on ||
+                        state.torchState == TorchState.off;
 
                 final controlsEnabled =
                     state.isRunning &&
+                        state.error == null &&
+                        _cameraErrorCode == null &&
+                        _isAppActive &&
+                        !_isDisposing &&
+                        !_isRetryingCamera &&
                         !_cameraActionInProgress &&
                         !_hasScanned;
 
@@ -352,8 +877,8 @@ class _BarcodeScannerScreenState
                       active: state.torchState ==
                           TorchState.on,
 
-                      onPressed: controlsEnabled &&
-                          torchAvailable
+                      onPressed:
+                      controlsEnabled && torchAvailable
                           ? () => _runCameraAction(
                         _controller.toggleTorch,
                       )
@@ -370,8 +895,8 @@ class _BarcodeScannerScreenState
 
                       onPressed: controlsEnabled
                           ? () => _runCameraAction(
-                            () => _controller
-                            .switchCamera(),
+                            () =>
+                            _controller.switchCamera(),
                       )
                           : null,
                     ),
@@ -382,10 +907,14 @@ class _BarcodeScannerScreenState
 
             const SizedBox(height: 20),
 
-            // Return to manual barcode input.
+            // Manual barcode input fallback.
+
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                20, 0, 20, 20,
+                20,
+                0,
+                20,
+                20,
               ),
 
               child: SizedBox(
@@ -427,10 +956,17 @@ class _BarcodeScannerScreenState
   }
 }
 
+// --------------------------------------------------
+// Camera control button.
+// --------------------------------------------------
+
 class _CameraControlButton extends StatelessWidget {
   final IconData icon;
+
   final String label;
+
   final bool active;
+
   final VoidCallback? onPressed;
 
   const _CameraControlButton({
@@ -446,6 +982,7 @@ class _CameraControlButton extends StatelessWidget {
       children: [
         IconButton(
           tooltip: label,
+
           onPressed: onPressed,
 
           style: IconButton.styleFrom(
@@ -482,8 +1019,13 @@ class _CameraControlButton extends StatelessWidget {
   }
 }
 
+// --------------------------------------------------
+// Barcode scanner overlay painter.
+// --------------------------------------------------
+
 class _BarcodeOverlayPainter extends CustomPainter {
   final Rect scanWindow;
+
   final Color borderColor;
 
   const _BarcodeOverlayPainter({
@@ -514,6 +1056,7 @@ class _BarcodeOverlayPainter extends CustomPainter {
 
     canvas.drawPath(
       overlayPath,
+
       Paint()
         ..color = Colors.black.withValues(
           alpha: 0.55,
@@ -527,13 +1070,17 @@ class _BarcodeOverlayPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     final left = scanWindow.left;
+
     final top = scanWindow.top;
+
     final right = scanWindow.right;
+
     final bottom = scanWindow.bottom;
 
     const cornerLength = 26.0;
 
     final corners = Path()
+
     // Top left.
       ..moveTo(left, top + cornerLength)
       ..lineTo(left, top)

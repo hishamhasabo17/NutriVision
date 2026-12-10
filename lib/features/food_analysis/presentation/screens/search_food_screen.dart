@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -22,7 +21,7 @@ import 'package:nutrivision/features/food_analysis/presentation/widgets/selectab
 import 'package:nutrivision/features/food_analysis/presentation/localization/food_localization.dart';
 
 import 'package:nutrivision/l10n/app_localizations.dart';
-
+import 'package:nutrivision/core/routes/bottom_navigation_handler.dart';
 class SearchFoodScreen extends StatelessWidget {
   final String? targetMealId;
 
@@ -57,14 +56,15 @@ class _SearchFoodView extends StatefulWidget {
 
 class _SearchFoodViewState
     extends State<_SearchFoodView> {
-  static const double _paginationThreshold =
-  350;
+  static const double _paginationThreshold = 350;
 
   final TextEditingController _searchController =
   TextEditingController();
 
   final ScrollController _scrollController =
   ScrollController();
+
+  bool _isOpeningManualFood = false;
 
   // --------------------------------------------------
   // Scroll management.
@@ -81,6 +81,7 @@ class _SearchFoodViewState
       ) {
     // Ignore horizontal filter-chip scrolling
     // and notifications from nested scrollables.
+
     if (notification.depth != 0 ||
         notification.metrics.axis != Axis.vertical) {
       return false;
@@ -92,6 +93,7 @@ class _SearchFoodViewState
 
     // Only react when scrolling towards the
     // end of the vertical result list.
+
     final delta = notification.scrollDelta ?? 0;
 
     if (delta <= 0) {
@@ -109,6 +111,7 @@ class _SearchFoodViewState
 
     // Do not automatically retry failed requests.
     // Do not auto-request pages from an empty list.
+
     if (!state.canLoadMore ||
         state.loadMoreError != null ||
         state.results.isEmpty) {
@@ -147,8 +150,7 @@ class _SearchFoodViewState
   }
 
   void _selectSort(FoodSortBy sortBy) {
-    final cubit =
-    context.read<SearchFoodCubit>();
+    final cubit = context.read<SearchFoodCubit>();
 
     final previousSort = cubit.state.sortBy;
 
@@ -180,8 +182,7 @@ class _SearchFoodViewState
   }
 
   void _loadMoreFoods() {
-    final cubit =
-    context.read<SearchFoodCubit>();
+    final cubit = context.read<SearchFoodCubit>();
 
     if (!cubit.state.canLoadMore ||
         cubit.state.loadMoreError != null) {
@@ -229,37 +230,70 @@ class _SearchFoodViewState
     );
   }
 
-  // Preserve existing bottom navigation behavior.
+  // --------------------------------------------------
+  // Manual food entry navigation.
+  // --------------------------------------------------
+
+  Future<void> _openManualFoodEntry() async {
+    if (_isOpeningManualFood) {
+      return;
+    }
+
+    final cubit = context.read<SearchFoodCubit>();
+
+    FocusScope.of(context).unfocus();
+
+    setState(() {
+      _isOpeningManualFood = true;
+    });
+
+    try {
+      final wasSaved = await Navigator.pushNamed<bool>(
+        context,
+        AppRoutes.manualFoodEntry,
+        arguments: ManualFoodEntryArgs(
+          targetMealId: widget.targetMealId,
+        ),
+      );
+
+      if (!mounted || cubit.isClosed) {
+        return;
+      }
+
+      // A cancelled manual entry does not require
+      // another search request.
+
+      if (wasSaved != true) {
+        return;
+      }
+
+      // Refresh the current search without resetting
+      // the query, category or selected sorting.
+
+      _resetScrollPosition();
+
+      await cubit.loadInitial();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isOpeningManualFood = false;
+        });
+      }
+    }
+  }
+
+  // --------------------------------------------------
+// Centralized bottom navigation.
+// --------------------------------------------------
+
   void _handleNavTab(
       BuildContext context,
       NutriNavTab tab,
       ) {
-    switch (tab) {
-      case NutriNavTab.home:
-        Navigator.popUntil(
-          context,
-              (route) => route.isFirst,
-        );
-
-      case NutriNavTab.meals:
-        Navigator.pushNamed(
-          context,
-          AppRoutes.mealDetails,
-        );
-
-      case NutriNavTab.ai:
-        Navigator.pushNamed(
-          context,
-          AppRoutes.recipeDetails,
-        );
-
-      case NutriNavTab.progress:
-      case NutriNavTab.profile:
-        Navigator.pushNamed(
-          context,
-          AppRoutes.favorites,
-        );
-    }
+    BottomNavigationHandler.onTabSelected(
+      context,
+      tab,
+    );
   }
 
   // --------------------------------------------------
@@ -301,6 +335,52 @@ class _SearchFoodViewState
   }
 
   // --------------------------------------------------
+  // Manual food entry button.
+  // --------------------------------------------------
+
+  Widget _buildManualFoodButton(
+      AppLocalizations l10n,
+      ) {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        key: const ValueKey(
+          'search_manual_food_button',
+        ),
+        onPressed: _isOpeningManualFood
+            ? null
+            : _openManualFoodEntry,
+        icon: const Icon(
+          Icons.add_circle_outline_rounded,
+          size: 21,
+        ),
+        label: Text(
+          l10n.manualFoodAddAction,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: context.nutriPrimary,
+          side: BorderSide(
+            color: context.nutriPrimary,
+          ),
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 12,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // --------------------------------------------------
   // Header.
   // --------------------------------------------------
 
@@ -326,8 +406,7 @@ class _SearchFoodViewState
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w800,
-                  color:
-                  context.nutriTextPrimary,
+                  color: context.nutriTextPrimary,
                 ),
               ),
             ),
@@ -361,6 +440,10 @@ class _SearchFoodViewState
           onClear: _clearSearch,
         ),
 
+        const SizedBox(height: 12),
+
+        _buildManualFoodButton(l10n),
+
         const SizedBox(height: 14),
 
         Text(
@@ -378,18 +461,15 @@ class _SearchFoodViewState
         Wrap(
           spacing: 6,
           runSpacing: 6,
-          children: state.categories
-              .map((category) {
+          children: state.categories.map((category) {
             return SelectableFilterChip(
               label: FoodLocalization.category(
                 l10n,
                 category,
               ),
               isSelected:
-              state.selectedCategory ==
-                  category,
-              onTap: () =>
-                  _toggleCategory(category),
+              state.selectedCategory == category,
+              onTap: () => _toggleCategory(category),
             );
           }).toList(),
         ),
@@ -423,8 +503,7 @@ class _SearchFoodViewState
                 ? 'الأكثر صلة'
                 : 'Relevance',
             isSelected:
-            state.sortBy ==
-                FoodSortBy.relevance,
+            state.sortBy == FoodSortBy.relevance,
             onTap: () => _selectSort(
               FoodSortBy.relevance,
             ),
@@ -435,8 +514,7 @@ class _SearchFoodViewState
           SelectableFilterChip(
             label: l10n.calories,
             isSelected:
-            state.sortBy ==
-                FoodSortBy.calories,
+            state.sortBy == FoodSortBy.calories,
             onTap: () => _selectSort(
               FoodSortBy.calories,
             ),
@@ -447,8 +525,7 @@ class _SearchFoodViewState
           SelectableFilterChip(
             label: l10n.protein,
             isSelected:
-            state.sortBy ==
-                FoodSortBy.protein,
+            state.sortBy == FoodSortBy.protein,
             onTap: () => _selectSort(
               FoodSortBy.protein,
             ),
@@ -459,8 +536,7 @@ class _SearchFoodViewState
           SelectableFilterChip(
             label: l10n.carbs,
             isSelected:
-            state.sortBy ==
-                FoodSortBy.carbs,
+            state.sortBy == FoodSortBy.carbs,
             onTap: () => _selectSort(
               FoodSortBy.carbs,
             ),
@@ -471,8 +547,7 @@ class _SearchFoodViewState
           SelectableFilterChip(
             label: l10n.fat,
             isSelected:
-            state.sortBy ==
-                FoodSortBy.fat,
+            state.sortBy == FoodSortBy.fat,
             onTap: () => _selectSort(
               FoodSortBy.fat,
             ),
@@ -492,11 +567,9 @@ class _SearchFoodViewState
       AppLocalizations l10n,
       ) {
     final locale =
-    Localizations.localeOf(context)
-        .toString();
+    Localizations.localeOf(context).toString();
 
-    final count =
-    FoodLocalization.formatNutrient(
+    final count = FoodLocalization.formatNutrient(
       state.results.length,
       locale,
     );
@@ -517,8 +590,7 @@ class _SearchFoodViewState
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color:
-                context.nutriTextSecondary,
+                color: context.nutriTextSecondary,
               ),
             ),
           ),
@@ -578,19 +650,50 @@ class _SearchFoodViewState
 
   // --------------------------------------------------
   // True empty state.
-  //
-  // Only displayed after exhausting the search.
   // --------------------------------------------------
 
   Widget _buildEmptyState(
       AppLocalizations l10n,
       ) {
-    return NutriEmptyState(
-      emoji: '🔍',
-      title: l10n.noFoodsFound,
-      message: l10n.noFoodsFoundMessage,
-      actionLabel: l10n.clearFilters,
-      onAction: _clearFilters,
+    return Column(
+      crossAxisAlignment:
+      CrossAxisAlignment.stretch,
+      children: [
+        NutriEmptyState(
+          emoji: '🔍',
+          title: l10n.noFoodsFound,
+          message: l10n.noFoodsFoundMessage,
+          actionLabel: l10n.clearFilters,
+          onAction: _clearFilters,
+        ),
+
+        const SizedBox(height: 12),
+
+        OutlinedButton.icon(
+          key: const ValueKey(
+            'search_empty_manual_food_button',
+          ),
+          onPressed: _isOpeningManualFood
+              ? null
+              : _openManualFoodEntry,
+          icon: const Icon(
+            Icons.add_circle_outline_rounded,
+          ),
+          label: Text(
+            l10n.manualFoodAddAction,
+          ),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            foregroundColor: context.nutriPrimary,
+            side: BorderSide(
+              color: context.nutriPrimary,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -611,8 +714,7 @@ class _SearchFoodViewState
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: context.nutriSurface,
-        borderRadius:
-        BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: context.nutriBorder,
         ),
@@ -734,8 +836,7 @@ class _SearchFoodViewState
                   : 'Loading more foods...',
               style: TextStyle(
                 fontSize: 13,
-                color:
-                context.nutriTextSecondary,
+                color: context.nutriTextSecondary,
               ),
             ),
           ),
@@ -746,7 +847,6 @@ class _SearchFoodViewState
 
   // --------------------------------------------------
   // Load more error.
-  //
   // Existing results remain visible.
   // --------------------------------------------------
 
@@ -764,8 +864,7 @@ class _SearchFoodViewState
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: context.nutriSurface,
-        borderRadius:
-        BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: context.nutriBorder,
         ),
@@ -792,8 +891,7 @@ class _SearchFoodViewState
                   style: TextStyle(
                     fontSize: 13,
                     height: 1.4,
-                    color:
-                    context.nutriTextSecondary,
+                    color: context.nutriTextSecondary,
                   ),
                 ),
               ),
@@ -886,8 +984,7 @@ class _SearchFoodViewState
           Icon(
             Icons.check_circle_outline_rounded,
             size: 17,
-            color:
-            context.nutriTextSecondary,
+            color: context.nutriTextSecondary,
           ),
 
           const SizedBox(width: 8),
@@ -900,8 +997,7 @@ class _SearchFoodViewState
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,
-                color:
-                context.nutriTextSecondary,
+                color: context.nutriTextSecondary,
               ),
             ),
           ),
@@ -925,6 +1021,7 @@ class _SearchFoodViewState
     );
 
     // Initial loading.
+
     if (state.isLoading &&
         state.results.isEmpty) {
       return [
@@ -938,6 +1035,7 @@ class _SearchFoodViewState
     }
 
     // Initial search failure.
+
     if (state.errorMessage != null) {
       return [
         SliverPadding(
@@ -953,8 +1051,10 @@ class _SearchFoodViewState
     }
 
     // No results loaded yet.
+
     if (state.results.isEmpty) {
       // More pages may still contain matches.
+
       if (state.hasMore ||
           state.isLoadingMore ||
           state.loadMoreError != null) {
@@ -973,6 +1073,7 @@ class _SearchFoodViewState
       }
 
       // Search finished without any matches.
+
       return [
         SliverPadding(
           padding: horizontalPadding,
@@ -987,6 +1088,7 @@ class _SearchFoodViewState
 
     // Existing results remain visible while
     // loading or retrying an additional page.
+
     return [
       SliverPadding(
         padding: horizontalPadding,
@@ -1003,20 +1105,16 @@ class _SearchFoodViewState
         padding: horizontalPadding,
         sliver: SliverList.separated(
           itemCount: state.results.length,
-
           separatorBuilder: (_, _) =>
           const SizedBox(height: 14),
-
           itemBuilder: (context, index) {
-            final food =
-            state.results[index];
+            final food = state.results[index];
 
             return FoodResultCard(
               key: ValueKey(food.id),
               food: food,
               activeSort: state.sortBy,
-              onTap: () =>
-                  _openFoodDetails(food),
+              onTap: () => _openFoodDetails(food),
             );
           },
         ),
@@ -1064,14 +1162,13 @@ class _SearchFoodViewState
 
     final bottomInset =
         MediaQuery.paddingOf(context).bottom;
+    final showBottomNavigation =
+    BottomNavigationHandler.canNavigate(context);
 
     return Scaffold(
-      backgroundColor:
-      context.nutriBackground,
-
+      backgroundColor: context.nutriBackground,
       body: SafeArea(
         bottom: false,
-
         child: Stack(
           children: [
             BlocBuilder<
@@ -1082,17 +1179,14 @@ class _SearchFoodViewState
                     ScrollNotification>(
                   onNotification:
                   _handleScrollNotification,
-
                   child: CustomScrollView(
-                    controller:
-                    _scrollController,
-
+                    controller: _scrollController,
                     keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior
                         .onDrag,
-
                     slivers: [
                       // Search header and filters.
+
                       SliverPadding(
                         padding:
                         const EdgeInsets.fromLTRB(
@@ -1101,7 +1195,6 @@ class _SearchFoodViewState
                           20,
                           0,
                         ),
-
                         sliver: SliverToBoxAdapter(
                           child: _buildHeader(
                             context,
@@ -1113,6 +1206,7 @@ class _SearchFoodViewState
 
                       // Loading, errors, empty state,
                       // food results and pagination.
+
                       ..._buildResultsSlivers(
                         context,
                         state,
@@ -1122,10 +1216,12 @@ class _SearchFoodViewState
                       // Protect the last item and
                       // pagination controls from
                       // the floating bottom navigation.
+
                       SliverToBoxAdapter(
                         child: SizedBox(
-                          height:
-                          108 + bottomInset,
+                          height: showBottomNavigation
+                              ? 108 + bottomInset
+                              : 24 + bottomInset,
                         ),
                       ),
                     ],
@@ -1134,23 +1230,22 @@ class _SearchFoodViewState
               },
             ),
 
-            // Existing bottom navigation.
-            Positioned(
-              left: 20,
-              right: 20,
-              bottom: bottomInset + 16,
+            // Centralized bottom navigation.
 
-              child: NutriBottomNavBar(
-                activeTab:
-                NutriNavTab.meals,
-
-                onTabSelected: (tab) =>
-                    _handleNavTab(
-                      context,
-                      tab,
-                    ),
+            if (showBottomNavigation)
+              Positioned(
+                left: 20,
+                right: 20,
+                bottom: bottomInset + 16,
+                child: NutriBottomNavBar(
+                  activeTab: NutriNavTab.meals,
+                  onTabSelected: (tab) =>
+                      _handleNavTab(
+                        context,
+                        tab,
+                      ),
+                ),
               ),
-            ),
           ],
         ),
       ),

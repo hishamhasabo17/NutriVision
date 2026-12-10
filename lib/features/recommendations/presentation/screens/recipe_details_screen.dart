@@ -42,14 +42,32 @@ class _RecipeDetailsView extends StatelessWidget {
 
 
 
+
   Future<void> _onAddToMealPlan(
       BuildContext context,
       ) async {
-    final meal = await context
-        .read<RecipeDetailsCubit>()
-        .addToMealPlan();
+    if (!context.mounted ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
 
-    if (!context.mounted) return;
+    final cubit =
+    context.read<RecipeDetailsCubit>();
+
+    if (cubit.isClosed ||
+        cubit.state.isLoading ||
+        cubit.state.isAddingToMealPlan ||
+        cubit.state.recipe == null) {
+      return;
+    }
+
+    final meal = await cubit.addToMealPlan();
+
+    if (!context.mounted ||
+        cubit.isClosed ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
 
     final l10n = AppLocalizations.of(context);
 
@@ -71,12 +89,18 @@ class _RecipeDetailsView extends StatelessWidget {
         content: Text(
           l10n.mealAddedToPlan(meal.name),
         ),
+
         behavior: SnackBarBehavior.floating,
+
         action: SnackBarAction(
           label: MaterialLocalizations.of(context)
               .closeButtonLabel,
+
           onPressed: () {
-            if (!context.mounted) return;
+            if (!context.mounted ||
+                ModalRoute.of(context)?.isCurrent != true) {
+              return;
+            }
 
             ScaffoldMessenger.of(context)
                 .hideCurrentSnackBar();
@@ -87,16 +111,35 @@ class _RecipeDetailsView extends StatelessWidget {
   }
 
 
+
+
   Future<void> _onSaveRecipe(
       BuildContext context,
       ) async {
-    final cubit = context.read<RecipeDetailsCubit>();
+    if (!context.mounted ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+
+    final cubit =
+    context.read<RecipeDetailsCubit>();
+
+    if (cubit.isClosed ||
+        cubit.state.isLoading ||
+        cubit.state.recipe == null) {
+      return;
+    }
 
     final wasSaved = cubit.state.isSaved;
 
-    final isSaved = await cubit.toggleSaveRecipe();
+    final isSaved =
+    await cubit.toggleSaveRecipe();
 
-    if (!context.mounted) return;
+    if (!context.mounted ||
+        cubit.isClosed ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
 
     final l10n = AppLocalizations.of(context);
 
@@ -107,15 +150,13 @@ class _RecipeDetailsView extends StatelessWidget {
           content: Text(
             l10n.failedToUpdateFavorite,
           ),
+
           behavior: SnackBarBehavior.floating,
         ),
       );
 
       return;
     }
-
-    // Do not show a success message when
-    // the saved state has not changed.
 
     if (wasSaved == isSaved) return;
 
@@ -126,16 +167,27 @@ class _RecipeDetailsView extends StatelessWidget {
               ? l10n.recipeSavedToFavorites
               : l10n.removedFromFavorites,
         ),
+
         behavior: SnackBarBehavior.floating,
+
         action: isSaved
             ? SnackBarAction(
           label: l10n.favorites,
-          onPressed: () {
-            if (!context.mounted) return;
 
-            Navigator.pushNamed(
-              context,
+          onPressed: () {
+            if (!context.mounted ||
+                cubit.isClosed ||
+                ModalRoute.of(context)?.isCurrent !=
+                    true) {
+              return;
+            }
+
+            ScaffoldMessenger.of(context)
+                .hideCurrentSnackBar();
+
+            Navigator.of(context).pushNamed<void>(
               AppRoutes.favorites,
+
               arguments: const FavoritesArgs(
                 initialTab: FavoriteType.recipe,
               ),
@@ -146,6 +198,7 @@ class _RecipeDetailsView extends StatelessWidget {
       ),
     );
   }
+
 
 
   @override
@@ -181,17 +234,55 @@ class _RecipeDetailsView extends StatelessWidget {
             }
 
             // Error
+
             if (state.errorMessage != null &&
                 state.recipe == null) {
+              final isArabic =
+                  Localizations.localeOf(context)
+                      .languageCode ==
+                      'ar';
+
+              final isUnavailable =
+                  state.errorMessage ==
+                      'Recipe could not be found.';
+
               return NutriErrorState(
-                message: l10n.failedToLoadRecipe,
-                onRetry: () => context
-                    .read<RecipeDetailsCubit>()
-                    .loadRecipe(recipeId),
-                onGoBack: () =>
-                    Navigator.maybePop(context),
+                message: isUnavailable
+                    ? (
+                    isArabic
+                        ? 'هذه الوصفة غير متاحة حاليًا.'
+                        : 'This recipe is currently unavailable.'
+                )
+                    : l10n.failedToLoadRecipe,
+
+                onRetry: () {
+                  if (!context.mounted ||
+                      ModalRoute.of(context)?.isCurrent != true) {
+                    return;
+                  }
+
+                  final cubit =
+                  context.read<RecipeDetailsCubit>();
+
+                  if (cubit.isClosed ||
+                      cubit.state.isLoading) {
+                    return;
+                  }
+
+                  cubit.loadRecipe(recipeId);
+                },
+
+                onGoBack: () {
+                  if (!context.mounted ||
+                      ModalRoute.of(context)?.isCurrent != true) {
+                    return;
+                  }
+
+                  Navigator.maybePop(context);
+                },
               );
             }
+
 
             final recipe = state.recipe;
 
