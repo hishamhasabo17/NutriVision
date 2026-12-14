@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -18,6 +17,7 @@ import 'package:nutrivision/features/favorites/presentation/widgets/favorites_ta
 import 'package:nutrivision/features/food_analysis/domain/entities/food_item_entity.dart';
 
 import 'package:nutrivision/l10n/app_localizations.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 const _foodSnapshot = FoodItemEntity(
   id: 'food_test_chicken',
@@ -826,7 +826,7 @@ void main() {
     );
 
     testWidgets(
-      'empty meal tab renders view meal action',
+      'empty meal tab renders presentation meal action',
           (tester) async {
         await openFavorites(
           tester,
@@ -1100,6 +1100,8 @@ void main() {
       },
     );
 
+
+
     testWidgets(
       'failed removal keeps favorite visible',
           (tester) async {
@@ -1111,13 +1113,76 @@ void main() {
 
         final l10n = localizations(tester);
 
+        final cubit = BlocProvider.of<FavoritesCubit>(
+          tester.element(cardFor(_food)),
+        );
+
         await tester.tap(
           find.byTooltip(
             l10n.removeFromFavorites,
           ),
         );
 
-        await tester.pumpAndSettle();
+        await tester.pump();
+
+        // Wait for asynchronous reconciliation without
+        // relying exclusively on scheduled UI frames.
+
+        for (var attempt = 0; attempt < 100; attempt++) {
+          if (!cubit.state.isLoading &&
+              cubit.hasConfirmedFavorites &&
+              !cubit.isRemoving(_food) &&
+              cubit.state.errorMessage ==
+                  'Failed to remove favorite.') {
+            break;
+          }
+
+          await tester.pump(
+            const Duration(milliseconds: 10),
+          );
+        }
+
+        expect(
+          repository.removeCalls,
+          1,
+        );
+
+        expect(
+          repository.items,
+          contains(_food),
+          reason: 'Repository must retain the favorite.',
+        );
+
+        expect(
+          cubit.state.isLoading,
+          isFalse,
+          reason: 'Reconciliation must finish loading.',
+        );
+
+        expect(
+          cubit.hasConfirmedFavorites,
+          isTrue,
+        );
+
+        expect(
+          cubit.isRemoving(_food),
+          isFalse,
+        );
+
+        expect(
+          cubit.state.allFavorites,
+          contains(_food),
+        );
+
+        expect(
+          cubit.state.errorMessage,
+          'Failed to remove favorite.',
+        );
+
+        await tester.pump();
+        await tester.pump(
+          const Duration(milliseconds: 300),
+        );
 
         expect(
           cardFor(_food),
@@ -1130,8 +1195,15 @@ void main() {
           ),
           findsOneWidget,
         );
+
+        expect(
+          tester.takeException(),
+          isNull,
+        );
       },
     );
+
+
   });
 
   // ==========================================================

@@ -170,17 +170,34 @@ class _IdentityRecipeRepository
 // Lightweight recipe identity fixture.
 // ============================================================
 
-class _TestRecipe implements RecipeEntity {
-  @override
-  final String id;
 
-  _TestRecipe(this.id);
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    return super.noSuchMethod(invocation);
-  }
+class _TestRecipe extends RecipeEntity {
+  _TestRecipe(String id)
+      : super(
+    id: id,
+    title: 'Test Chicken Salad',
+    description: 'A healthy test recipe.',
+    emoji: '🥗',
+    isAiGenerated: false,
+    rating: 4.5,
+    calories: 350,
+    proteinGrams: 30,
+    carbsGrams: 35,
+    fatGrams: 10,
+    prepTimeLabel: '20 min',
+    difficulty: 'Easy',
+    ingredients: [
+      'Chicken breast',
+      'Mixed vegetables',
+    ],
+    steps: [
+      'Grill the chicken.',
+      'Mix the vegetables.',
+      'Combine and serve.',
+    ],
+  );
 }
+
 
 // ============================================================
 // Main tests.
@@ -244,16 +261,58 @@ void main() {
   // ==========================================================
 
   group('Recipe details identity', () {
+
     test('returns requested recipe', () async {
-      final recipe =
-      _TestRecipe('recipe_a');
+      final recipe = _TestRecipe('recipe_a');
 
       recipeRepository.result = recipe;
 
-      final result =
-      await recipeUseCase('recipe_a');
+      final result = await recipeUseCase('recipe_a');
 
-      expect(result, same(recipe));
+      expect(result, isNotNull);
+
+      final snapshot = result!;
+
+      // The returned recipe must be an independent snapshot.
+
+      expect(snapshot, isNot(same(recipe)));
+
+      expect(snapshot.id, recipe.id);
+      expect(snapshot.title, recipe.title);
+      expect(snapshot.description, recipe.description);
+      expect(snapshot.emoji, recipe.emoji);
+      expect(snapshot.isAiGenerated, recipe.isAiGenerated);
+      expect(snapshot.rating, recipe.rating);
+      expect(snapshot.calories, recipe.calories);
+      expect(snapshot.proteinGrams, recipe.proteinGrams);
+      expect(snapshot.carbsGrams, recipe.carbsGrams);
+      expect(snapshot.fatGrams, recipe.fatGrams);
+      expect(snapshot.prepTimeLabel, recipe.prepTimeLabel);
+      expect(snapshot.difficulty, recipe.difficulty);
+      expect(snapshot.ingredients, recipe.ingredients);
+      expect(snapshot.steps, recipe.steps);
+
+      // The returned collections must be immutable.
+
+      expect(
+            () => snapshot.ingredients.add('Invalid ingredient'),
+        throwsUnsupportedError,
+      );
+
+      expect(
+            () => snapshot.steps.clear(),
+        throwsUnsupportedError,
+      );
+
+      // Changes to the original collections must not affect
+      // the returned snapshot.
+
+      recipe.ingredients.add('New ingredient');
+
+      expect(
+        snapshot.ingredients,
+        isNot(contains('New ingredient')),
+      );
 
       expect(
         recipeRepository.requestedId,
@@ -262,6 +321,7 @@ void main() {
 
       expect(recipeRepository.readCalls, 1);
     });
+
 
     test(
       'returns null for unavailable recipe',
@@ -275,33 +335,50 @@ void main() {
       },
     );
 
+
     test(
       'rejects unrelated recipe identity',
           () async {
         recipeRepository.result =
             _TestRecipe('recipe_b');
 
-        final result =
-        await recipeUseCase('recipe_a');
+        await expectLater(
+          recipeUseCase('recipe_a'),
+          throwsA(isA<FormatException>()),
+        );
 
-        expect(result, isNull);
+        expect(
+          recipeRepository.requestedId,
+          'recipe_a',
+        );
+
+        expect(recipeRepository.readCalls, 1);
       },
     );
+
+
 
     test(
       'does not substitute a default recipe',
           () async {
-        recipeRepository.result =
-            _TestRecipe(
-              'recipe_lemon_herb_chicken_bowl',
-            );
+        recipeRepository.result = _TestRecipe(
+          'recipe_lemon_herb_chicken_bowl',
+        );
+
+        await expectLater(
+          recipeUseCase('deleted_recipe'),
+          throwsA(isA<FormatException>()),
+        );
 
         expect(
-          await recipeUseCase('deleted_recipe'),
-          isNull,
+          recipeRepository.requestedId,
+          'deleted_recipe',
         );
+
+        expect(recipeRepository.readCalls, 1);
       },
     );
+
 
     test(
       'rejects empty recipe ID without reading',

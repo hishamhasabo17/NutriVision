@@ -61,3 +61,25 @@ abstract class MealSessionGuard {
 
   void ensureSession(String? expectedUid);
 }
+
+abstract class PlannedRecipeStatusReader {
+  Stream<Set<String>> watchPlannedRecipeIds();
+}
+
+
+abstract class MealBatchWriter {
+  Future<MealEntity> addFoodsToMeal({
+    required String mealId,
+    required List<MealFoodItemEntity> items,
+  });
+}
+
+
+
+abstract class MealPhotoBatchWriter {
+  Future<MealEntity> addFoodsToMealWithPhoto({
+    required String mealId,
+    required List<MealFoodItemEntity> items,
+    required List<int> photoBytes,
+  });
+}

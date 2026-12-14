@@ -97,6 +97,7 @@ class _FavoritesViewState extends State<_FavoritesView> {
   // Favorite item details.
   // ==========================================================
 
+
   Future<void> _navigateToDetails(
       FavoriteItemEntity item,
       ) async {
@@ -112,9 +113,7 @@ class _FavoritesViewState extends State<_FavoritesView> {
 
     if (item.id.trim().isEmpty) {
       final isArabic =
-          Localizations.localeOf(context)
-              .languageCode ==
-              'ar';
+          Localizations.localeOf(context).languageCode == 'ar';
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -123,7 +122,6 @@ class _FavoritesViewState extends State<_FavoritesView> {
                 ? 'هذا العنصر غير متاح.'
                 : 'This item is unavailable.',
           ),
-
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -136,10 +134,8 @@ class _FavoritesViewState extends State<_FavoritesView> {
         case FavoriteType.food:
           await Navigator.of(context).pushNamed<void>(
             AppRoutes.foodDetails,
-
             arguments: FoodDetailsArgs(
               foodId: item.id,
-
               initialFood: item.hasFoodSnapshot
                   ? item.foodSnapshot
                   : null,
@@ -151,9 +147,11 @@ class _FavoritesViewState extends State<_FavoritesView> {
         case FavoriteType.recipe:
           await Navigator.of(context).pushNamed<void>(
             AppRoutes.recipeDetails,
-
             arguments: RecipeDetailsArgs(
               recipeId: item.id,
+              initialRecipe: item.hasRecipeSnapshot
+                  ? item.recipeSnapshot
+                  : null,
             ),
           );
 
@@ -162,7 +160,6 @@ class _FavoritesViewState extends State<_FavoritesView> {
         case FavoriteType.meal:
           await Navigator.of(context).pushNamed<void>(
             AppRoutes.mealDetails,
-
             arguments: MealDetailsArgs(
               mealId: item.id,
             ),
@@ -172,6 +169,7 @@ class _FavoritesViewState extends State<_FavoritesView> {
       }
     });
   }
+
 
   // ==========================================================
   // Empty favorites navigation.

@@ -19,6 +19,7 @@ import 'package:nutrivision/features/food_analysis/presentation/localization/foo
 import 'package:nutrivision/core/services/food_image_service.dart';
 import 'package:nutrivision/core/widgets/food_image_widget.dart';
 import 'package:nutrivision/features/food_analysis/domain/entities/serving_size_policy.dart';
+import 'package:nutrivision/core/services/food_category_image_service.dart';
 class FoodDetailsScreen extends StatelessWidget {
   final String foodId;
   final FoodItemEntity? initialFood;
@@ -271,11 +272,15 @@ class _FoodDetailsView extends StatelessWidget {
 
                   Stack(
                     children: [
-
                       FoodImageWidget(
                         imageUrl: food.imageUrl,
                         assetPath: FoodImageService.assetForFood(food),
                         emoji: FoodImageService.emojiForFood(food),
+                        fallbackIcon:
+                        FoodCategoryImageService.iconForFood(food),
+                        fallbackSemanticLabel: isArabic
+                            ? 'رمز توضيحي لفئة الطعام'
+                            : 'Illustrative food category icon',
                         width: double.infinity,
                         height: 230,
                         borderRadius: 24,
@@ -285,6 +290,7 @@ class _FoodDetailsView extends StatelessWidget {
                             ? BoxFit.contain
                             : BoxFit.cover,
                       ),
+
 
 
                       if (Navigator.canPop(context))

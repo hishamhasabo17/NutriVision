@@ -18,7 +18,7 @@ class Meal {
   final String? foodEmoji;
   final List<String> foodNames;
   final int itemCount;
-
+  final List<int>? photoBytes;
   final bool isCommercialCover;
 
   const Meal({
@@ -37,11 +37,13 @@ class Meal {
     this.foodNames = const [],
     this.itemCount = 0,
     this.isCommercialCover = false,
+    this.photoBytes,
   });
 
   factory Meal.fromEntity(MealEntity entity) {
     final names = <String>[];
     final seenNames = <String>{};
+
 
     for (final item in entity.items) {
       final food = item.food;
@@ -93,6 +95,7 @@ class Meal {
       icon: entity.emoji,
       name: entity.name,
       time: entity.timeLabel,
+      photoBytes: entity.photoBytes,
 
       kcal: entity.totalCalories,
       protein: entity.exactTotalProtein,

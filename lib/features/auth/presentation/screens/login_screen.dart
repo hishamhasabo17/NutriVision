@@ -1,6 +1,6 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:nutrivision/core/theme/app_theme_colors.dart';
 import 'package:nutrivision/features/personalization/presentation/personalization_screen.dart';
@@ -120,6 +120,26 @@ class _LoginScreenState extends State<LoginScreen> {
         builder: (_) => const SignUpScreen(),
       ),
     );
+  }
+
+  Future<void> _openFatSecretAttribution(BuildContext context) async {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        Uri.parse('https://platform.fatsecret.com'),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      // Do not expose raw platform errors.
+    }
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(arabic ? 'تعذر فتح الرابط.' : 'Unable to open link.'),
+        ),
+      );
+    }
   }
 
   @override
@@ -341,6 +361,25 @@ class _LoginScreenState extends State<LoginScreen> {
                                   _openSignUp(
                                     context,
                                   ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        Center(
+                          child: TextButton(
+                            onPressed: isLoading
+                                ? null
+                                : () => _openFatSecretAttribution(context),
+                            child: Text(
+                              'Powered by fatsecret Platform API',
+                              textAlign: TextAlign.center,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: isLoading
+                                    ? context.nutriTextSecondary
+                                    : context.nutriPrimary,
+                                decoration: TextDecoration.underline,
+                              ),
                             ),
                           ),
                         ),

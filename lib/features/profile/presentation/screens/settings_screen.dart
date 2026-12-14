@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-
+import 'package:get_it/get_it.dart';
+import 'package:nutrivision/core/services/auth_session_service.dart';
 import 'package:nutrivision/core/di/injection_container.dart';
 import 'package:nutrivision/core/localization/locale_cubit.dart';
 import 'package:nutrivision/core/services/fcm_token_sync.dart';
@@ -16,6 +17,7 @@ import 'package:nutrivision/features/profile/data/profile_repository.dart';
 import 'package:nutrivision/features/auth/presentation/screens/login_screen.dart';
 import 'package:nutrivision/features/profile/presentation/widgets/profile_menu_tile.dart';
 import 'package:nutrivision/l10n/app_localizations.dart';
+import 'package:nutrivision/features/profile/presentation/screens/settings_support_screens.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -75,13 +77,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  void _unavailable(String feature) {
-    final l10n = AppLocalizations.of(context);
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(l10n.comingSoon(feature))));
-  }
 
   Future<String?> _choose(
     String title,
@@ -253,8 +249,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ProfileMenuTile(
                         icon: '🔑',
                         label: l10n.changePassword,
-                        onTap: () => _unavailable(l10n.changePassword),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ChangePasswordScreen(),
+                          ),
+                        ),
                       ),
+
                     ],
                   ),
                 ),
@@ -312,16 +314,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: _SettingsSection(
                   title: l10n.privacyAndSecurity,
                   children: [
+
                     ProfileMenuTile(
                       icon: '🛡️',
                       label: l10n.privacyPolicy,
-                      onTap: () => _unavailable(l10n.privacyPolicy),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const PrivacyPolicyScreen(),
+                        ),
+                      ),
                     ),
                     ProfileMenuTile(
                       icon: '🔒',
                       label: l10n.security,
-                      onTap: () => _unavailable(l10n.security),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SecurityScreen(),
+                        ),
+                      ),
                     ),
+
                   ],
                 ),
               ),
@@ -332,11 +346,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: _SettingsSection(
                   title: l10n.support,
                   children: [
+
                     ProfileMenuTile(
                       icon: '❔',
                       label: l10n.helpCenter,
-                      onTap: () => _unavailable(l10n.helpCenter),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const HelpCenterScreen(),
+                        ),
+                      ),
                     ),
+
                     ProfileMenuTile(
                       icon: 'ℹ️',
                       label: l10n.aboutNutriVision,
@@ -354,7 +375,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           if (_isSigningOut) return;
                           _isSigningOut = true;
                           try {
-                            await FcmTokenSync.instance.signOut(_repository.auth);
+                            await FcmTokenSync.instance.signOut(
+                              _repository.auth,
+                              authSessionService:
+                              GetIt.instance<AuthSessionService>(),
+                            );
                             if (!context.mounted) return;
                             Navigator.pushAndRemoveUntil(
                               context,

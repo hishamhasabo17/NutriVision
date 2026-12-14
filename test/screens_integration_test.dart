@@ -12,7 +12,7 @@ import 'package:nutrivision/features/favorites/presentation/screens/favorites_sc
 import 'package:nutrivision/features/favorites/presentation/widgets/favorites_tab_bar.dart';
 import 'package:nutrivision/features/food_analysis/presentation/screens/food_details_screen.dart';
 import 'package:nutrivision/features/food_analysis/presentation/screens/search_food_screen.dart';
-import 'package:nutrivision/features/goals/view/goals_screen.dart';
+import 'package:nutrivision/features/goals/presentation/screens/goals_screen.dart';
 import 'package:nutrivision/features/meal_history/view/meal_history_screen.dart';
 import 'package:nutrivision/features/meal_tracking/presentation/screens/meal_details_screen.dart';
 import 'package:nutrivision/features/progress/view/progress_screen.dart';

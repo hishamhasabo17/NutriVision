@@ -570,6 +570,7 @@ class _MealHistoryViewState
 
 
                                 leadingIcon: FoodImageWidget(
+                                  photoBytes: meal.photoBytes,
                                   imageUrl: meal.imageUrl,
                                   assetPath: meal.assetPath,
                                   emoji: meal.displayEmoji,

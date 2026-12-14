@@ -1,10 +1,13 @@
 import 'dart:async';
-
+import 'dart:convert';
+import 'package:nutrivision/features/ai/domain/entities/meal_plan_entity.dart';
+import 'package:nutrivision/features/ai/data/models/meal_plan_model.dart';
+import 'package:nutrivision/features/ai/data/models/meal_plan_firestore_mapper.dart';
 import 'package:nutrivision/features/food_analysis/data/datasources/food_mock_datasource.dart';
 import 'package:nutrivision/features/food_analysis/domain/entities/food_item_entity.dart';
 import 'package:nutrivision/features/meal_tracking/domain/entities/meal_entity.dart';
 import 'package:nutrivision/features/recommendations/domain/entities/recipe_entity.dart';
-
+import 'package:flutter/foundation.dart' show listEquals;
 class MealMockDataSource {
   static const String defaultMealId = 'meal_grilled_chicken_bowl';
 
@@ -14,10 +17,42 @@ class MealMockDataSource {
 
   Map<String, MealEntity>? _meals;
 
+  final Map<String, MealEntity> _plannedMeals = {};
+
+  final Map<String, RecipeEntity> _plannedRecipes = {};
+  // Complete saved meal plan snapshots.
+  final Map<String, MealPlanEntity> _savedPlans = {};
+
+// Tracks meals belonging to atomically saved plans.
+  final Map<String, String> _plannedMealOwners = {};
+
+  final StreamController<Set<String>>
+  _plannedRecipeUpdates =
+  StreamController<Set<String>>.broadcast();
+
+  Future<Map<String, MealEntity>>? _seedFuture;
+
   MealMockDataSource({required this.foodDataSource});
 
   Future<Map<String, MealEntity>> _ensureSeeded() async {
-    if (_meals != null) return _meals!;
+    final existing = _meals;
+
+    if (existing != null) {
+      return existing;
+    }
+
+    final pending = _seedFuture ??= _seedMeals();
+
+    try {
+      return await pending;
+    } finally {
+      if (identical(_seedFuture, pending)) {
+        _seedFuture = null;
+      }
+    }
+  }
+
+  Future<Map<String, MealEntity>> _seedMeals() async {
 
     final chicken = await foodDataSource.getFoodById('food_chicken_breast');
     final rice = await foodDataSource.getFoodById('food_white_rice');
@@ -175,125 +210,95 @@ if (meal == null) {
     return updatedMeal;
   }
 
-  // Words ignored when matching an ingredient text to a known food.
-  static const Set<String> _ignoredWords = {
-    'in', 'water', 'cooked', 'baked', 'steamed', 'boiled', 'grilled',
-    'raw', 'fresh', 'a', 'of',
-  };
 
-  // Splits "200g Chicken breast" into (200, "Chicken breast").
-  // Returns null grams when the text has no gram quantity (e.g. "1 Lemon, juiced").
-  static ({double? grams, String name}) _parseIngredient(String text) {
-    final match = RegExp(
-      r'^\s*(\d+(?:\.\d+)?)\s*g\s+(.+)$',
-      caseSensitive: false,
-    ).firstMatch(text);
 
-    if (match == null) return (grams: null, name: text.trim());
-
-    return (
-      grams: double.tryParse(match.group(1)!),
-      name: match.group(2)!.trim(),
-    );
-  }
-
-  static Set<String> _words(String text) {
-    return text
-        .toLowerCase()
-        .split(RegExp(r'[^a-z]+'))
-        .where((w) => w.isNotEmpty && !_ignoredWords.contains(w))
-        .toSet();
-  }
-
-  static FoodItemEntity? _matchFood(
-    String ingredientName,
-    List<FoodItemEntity> foods,
-  ) {
-    final wanted = _words(ingredientName);
-    if (wanted.isEmpty) return null;
-
-    for (final food in foods) {
-      final words = _words(food.name);
-      if (words.length == wanted.length && words.containsAll(wanted)) {
-        return food;
-      }
+  Future<MealEntity> addRecipeToMealPlan(
+      RecipeEntity recipe,
+      ) async {
+    if (recipe.id.trim().isEmpty ||
+        recipe.id != recipe.id.trim() ||
+        recipe.title.trim().isEmpty) {
+      throw ArgumentError(
+        'Invalid planned recipe identity.',
+      );
     }
 
-    for (final food in foods) {
-      final words = _words(food.name);
-      if (words.isEmpty) continue;
-      if (words.containsAll(wanted) || wanted.containsAll(words)) {
-        return food;
-      }
-    }
-
-    return null;
-  }
-
-  Future<MealEntity> addRecipeToMealPlan(RecipeEntity recipe) async {
-    final meals = await _ensureSeeded();
-    final knownFoods = List<FoodItemEntity>.from(
-      await foodDataSource.getAllFoods(),
-    );
-
-    final gramsByFoodId = <String, double>{};
-    final foodsById = <String, FoodItemEntity>{};
-
-    for (final text in recipe.ingredients) {
-      final parsed = _parseIngredient(text);
-      final grams = parsed.grams;
-      if (grams == null || grams <= 0) continue;
-
-      final food = _matchFood(parsed.name, knownFoods);
-      if (food == null) continue;
-
-      foodsById[food.id] = food;
-      gramsByFoodId[food.id] = (gramsByFoodId[food.id] ?? 0) + grams;
-    }
-
-    final items = <MealFoodItemEntity>[
-      for (final entry in gramsByFoodId.entries)
-        MealFoodItemEntity(
-          food: foodsById[entry.key]!,
-          servingGrams: entry.value,
-        ),
-    ];
-
-    if (items.isEmpty) {
-      items.add(
-        MealFoodItemEntity(
-          food: FoodItemEntity(
-            id: 'recipe_${recipe.id}',
-            name: recipe.title,
-            preparation: '',
-            emoji: recipe.emoji,
-            category: 'Recipe',
-            servingLabel: '100 g',
-            defaultServingGrams: 100,
-            caloriesPer100g: recipe.calories.toDouble(),
-            proteinPer100g: recipe.proteinGrams.toDouble(),
-            carbsPer100g: 0,
-            fatPer100g: 0,
-            source: FoodSource.manual,
-          ),
-          servingGrams: 100,
-        ),
+    if (recipe.calories < 0 ||
+        recipe.proteinGrams < 0 ||
+        recipe.carbsGrams < 0 ||
+        recipe.fatGrams < 0 ||
+        !recipe.rating.isFinite ||
+        recipe.rating < 0 ||
+        recipe.rating > 5) {
+      throw ArgumentError(
+        'Invalid planned recipe nutrition or rating.',
       );
     }
 
     final mealId = 'meal_plan_${recipe.id}';
+
+    final existing = _plannedMeals[mealId];
+
+    // Repeated requests must not create duplicate meals.
+
+    if (existing != null) {
+      final savedRecipe = _plannedRecipes[recipe.id];
+
+      if (savedRecipe == null ||
+          !_hasSameRecipeContent(savedRecipe, recipe)) {
+        throw StateError(
+          'Planned recipe identity conflict.',
+        );
+      }
+
+      return existing;
+    }
+
+    // Preserve the original recipe content.
+
+    final snapshot = RecipeEntity(
+      id: recipe.id,
+      title: recipe.title,
+      description: recipe.description,
+      emoji: recipe.emoji,
+      isAiGenerated: recipe.isAiGenerated,
+      rating: recipe.rating,
+      calories: recipe.calories,
+      proteinGrams: recipe.proteinGrams,
+      carbsGrams: recipe.carbsGrams,
+      fatGrams: recipe.fatGrams,
+      prepTimeLabel: recipe.prepTimeLabel,
+      difficulty: recipe.difficulty,
+      ingredients: List<String>.unmodifiable(
+        recipe.ingredients,
+      ),
+      steps: List<String>.unmodifiable(
+        recipe.steps,
+      ),
+    );
+
+    // Match the live repository's compatibility result.
+    // Planned recipes are not consumed meals.
+
     final plannedMeal = MealEntity(
       id: mealId,
-      name: recipe.title,
+      name: snapshot.title,
       mealType: 'Planned Meal',
       timeLabel: 'Today',
-      emoji: recipe.emoji,
-      items: items,
+      emoji: snapshot.emoji,
+      items: const [],
+      createdAt: DateTime.now(),
     );
-    meals[mealId] = plannedMeal;
-    _mealUpdates.add(plannedMeal);
+
+    _plannedRecipes[snapshot.id] = snapshot;
+
+    _plannedMeals[mealId] = plannedMeal;
+
+    _emitPlannedRecipeIds();
+
     return plannedMeal;
   }
+
 
   Future<MealEntity> createMeal(MealEntity meal) async {
     final meals = await _ensureSeeded();
@@ -308,6 +313,59 @@ if (meal == null) {
     _mealUpdates.add(created);
     return created;
   }
+
+
+// ============================================================
+// Delete a complete locally saved meal plan.
+//
+// Remove only the generated meals owned by that plan.
+// Consumed meals and independently planned recipes
+// must remain untouched.
+// ============================================================
+
+  Future<void> deleteSavedMealPlan(
+      String planId,
+      ) async {
+    if (planId.trim().isEmpty ||
+        planId != planId.trim() ||
+        planId.contains('/') ||
+        planId == '.' ||
+        planId == '..' ||
+        planId.startsWith('recipe_') ||
+        (planId.startsWith('__') &&
+            planId.endsWith('__')) ||
+        utf8.encode(planId).length > 1500) {
+      throw ArgumentError(
+        'Invalid meal plan identity.',
+      );
+    }
+
+    final existing = _savedPlans[planId];
+
+    if (existing == null) {
+      return;
+    }
+
+    final ownedMealIds = _plannedMealOwners.entries
+        .where(
+          (entry) => entry.value == planId,
+    )
+        .map(
+          (entry) => entry.key,
+    )
+        .toList(growable: false);
+
+    // Commit the complete local deletion without
+    // asynchronous gaps between mutations.
+
+    for (final mealId in ownedMealIds) {
+      _plannedMeals.remove(mealId);
+      _plannedMealOwners.remove(mealId);
+    }
+
+    _savedPlans.remove(planId);
+  }
+
 
   Future<void> deleteMeal(String mealId) async {
     final meals = await _ensureSeeded();
@@ -340,6 +398,8 @@ if (meal == null) {
     }
   }
 
+
+
   Future<MealEntity> addPlannedMeal({
     required String id,
     required String name,
@@ -347,20 +407,588 @@ if (meal == null) {
     required String emoji,
     required List<MealFoodItemEntity> items,
   }) async {
-    final meals = await _ensureSeeded();
+    // ========================================================
+    // Validate meal identity.
+    // ========================================================
+
+    if (id.trim().isEmpty ||
+        id != id.trim() ||
+        name.trim().isEmpty) {
+      throw ArgumentError(
+        'Invalid planned meal identity.',
+      );
+    }
+
+    // ========================================================
+    // Protect meals belonging to saved complete plans.
+    // ========================================================
+
+    if (_plannedMealOwners.containsKey(id)) {
+      throw StateError(
+        'Cannot modify a meal belonging '
+            'to a saved meal plan.',
+      );
+    }
+
+    // ========================================================
+    // Protect planned recipe identities.
+    // ========================================================
+
+    if (_plannedRecipes.containsKey(
+      id.startsWith('meal_plan_')
+          ? id.substring('meal_plan_'.length)
+          : id,
+    )) {
+      throw StateError(
+        'Planned meal conflicts with a saved recipe.',
+      );
+    }
+
+    // ========================================================
+    // Validate serving amounts.
+    // ========================================================
+
+    for (final item in items) {
+      if (!item.servingGrams.isFinite ||
+          item.servingGrams <= 0) {
+        throw ArgumentError(
+          'Invalid planned meal serving amount.',
+        );
+      }
+    }
+
+    final existing = _plannedMeals[id];
+
+    // ========================================================
+    // Preserve legacy behavior for independently
+    // stored planned meals.
+    // ========================================================
 
     final plannedMeal = MealEntity(
       id: id,
+
       name: name,
+
       mealType: mealType,
+
       timeLabel: 'Today',
+
       emoji: emoji,
-      items: items,
-      createdAt: DateTime.now(),
+
+      items: List<MealFoodItemEntity>.unmodifiable(
+        items,
+      ),
+
+      createdAt:
+      existing?.createdAt ?? DateTime.now(),
     );
 
-    meals[id] = plannedMeal;
-    _mealUpdates.add(plannedMeal);
+    _plannedMeals[id] = plannedMeal;
+
     return plannedMeal;
   }
+
+
+
+// ==========================================================
+// Atomic local meal plan persistence.
+// ==========================================================
+
+  Future<int> saveMealPlan(
+      MealPlanEntity plan,
+      ) async {
+    // ========================================================
+    // Validate and freeze the complete plan.
+    // ========================================================
+
+    final snapshot = MealPlanModel.snapshot(plan);
+
+    _validateLocalPlanId(snapshot.id);
+
+    // ========================================================
+    // Check whether the plan already exists.
+    // ========================================================
+
+    final existingPlan = _savedPlans[snapshot.id];
+
+    if (existingPlan != null) {
+      if (!_hasSameMealPlanContent(
+        existingPlan,
+        snapshot,
+      )) {
+        throw StateError(
+          'Meal plan identity conflict.',
+        );
+      }
+
+      // The same plan has already been saved.
+      // Return its meal count without additional writes.
+
+      return existingPlan.mealCount;
+    }
+
+    // ========================================================
+    // Prepare all meals before modifying local storage.
+    // ========================================================
+
+    final preparedMeals = <String, MealEntity>{};
+
+    final preparedOwners = <String, String>{};
+
+    final savedAt = DateTime.now();
+
+    for (final day in snapshot.days) {
+      for (final meal in day.meals) {
+        // ----------------------------------------------------
+        // Create a deterministic meal identity.
+        // ----------------------------------------------------
+
+        final mealId = _plannedMealId(
+          planId: snapshot.id,
+
+          dayNumber: day.dayNumber,
+
+          mealType: meal.normalizedType,
+        );
+
+        // ----------------------------------------------------
+        // Reject duplicate meal identities.
+        // ----------------------------------------------------
+
+        if (preparedMeals.containsKey(mealId)) {
+          throw StateError(
+            'Duplicate meal identity inside the plan.',
+          );
+        }
+
+        // ----------------------------------------------------
+        // Protect existing planned meals.
+        // ----------------------------------------------------
+
+        if (_plannedMeals.containsKey(mealId) ||
+            _plannedMealOwners.containsKey(mealId)) {
+          throw StateError(
+            'Planned meal identity conflict.',
+          );
+        }
+
+        // ----------------------------------------------------
+        // Protect saved recipes.
+        // ----------------------------------------------------
+
+        final recipeId = mealId.substring(
+          'meal_plan_'.length,
+        );
+
+        if (_plannedRecipes.containsKey(recipeId)) {
+          throw StateError(
+            'Planned meal conflicts with a saved recipe.',
+          );
+        }
+
+        // ----------------------------------------------------
+        // Convert food servings into immutable meal items.
+        // ----------------------------------------------------
+
+        final items = <MealFoodItemEntity>[
+          for (
+          var index = 0;
+          index < meal.foods.length;
+          index++
+          )
+            _plannedFoodToMealItem(
+              food: meal.foods[index],
+
+              mealId: mealId,
+
+              foodIndex: index,
+            ),
+        ];
+
+        // ----------------------------------------------------
+        // Prepare the complete planned meal snapshot.
+        // ----------------------------------------------------
+
+        final plannedMeal = MealEntity(
+          id: mealId,
+
+          name: meal.foods
+              .map((food) => food.name)
+              .join(', '),
+
+          mealType: 'Planned Meal',
+
+          timeLabel: 'Today',
+
+          emoji: _plannedMealEmoji(
+            meal.normalizedType,
+          ),
+
+          items: List<MealFoodItemEntity>.unmodifiable(
+            items,
+          ),
+
+          createdAt: savedAt,
+        );
+
+        preparedMeals[mealId] = plannedMeal;
+
+        preparedOwners[mealId] = snapshot.id;
+      }
+    }
+
+    // ========================================================
+    // Verify that every meal was prepared successfully.
+    // ========================================================
+
+    if (preparedMeals.isEmpty ||
+        preparedMeals.length != snapshot.mealCount ||
+        preparedOwners.length != snapshot.mealCount) {
+      throw StateError(
+        'Incomplete meal plan preparation.',
+      );
+    }
+
+    // ========================================================
+    // Commit the complete plan.
+    //
+    // No asynchronous operations occur between validation
+    // and these in-memory writes.
+    //
+    // All potentially failing validation and conversion
+    // operations have already completed.
+    // ========================================================
+
+    _plannedMeals.addAll(preparedMeals);
+
+    _plannedMealOwners.addAll(preparedOwners);
+
+    _savedPlans[snapshot.id] = snapshot;
+
+    return snapshot.mealCount;
+  }
+
+// ==========================================================
+// Read complete locally saved plans.
+// ==========================================================
+
+  Future<List<MealPlanEntity>> getSavedMealPlans() async {
+    final plans = _savedPlans.values.toList();
+
+    plans.sort((first, second) {
+      final dateComparison =
+      second.createdAt.compareTo(
+        first.createdAt,
+      );
+
+      if (dateComparison != 0) {
+        return dateComparison;
+      }
+
+      return first.id.compareTo(second.id);
+    });
+
+    return List<MealPlanEntity>.unmodifiable(
+      plans,
+    );
+  }
+
+// ==========================================================
+// Read one exact saved meal plan.
+// ==========================================================
+
+  Future<MealPlanEntity?> getSavedMealPlanById(
+      String planId,
+      ) async {
+    return _savedPlans[planId];
+  }
+
+// ==========================================================
+// Validate local meal plan identity.
+// ==========================================================
+
+  static void _validateLocalPlanId(
+      String planId,
+      ) {
+    if (planId.trim().isEmpty ||
+        planId != planId.trim() ||
+        planId.contains('/') ||
+        planId == '.' ||
+        planId == '..' ||
+        planId.startsWith('recipe_') ||
+        (
+            planId.startsWith('__') &&
+                planId.endsWith('__')
+        ) ||
+        utf8.encode(planId).length > 1500) {
+      throw ArgumentError(
+        'Invalid local meal plan identity.',
+      );
+    }
+  }
+
+// ==========================================================
+// Compare saved meal plan content.
+//
+// Match the remote persistence semantics by comparing
+// planned calendar dates rather than creation times.
+// ==========================================================
+
+  static bool _hasSameMealPlanContent(
+      MealPlanEntity first,
+      MealPlanEntity second,
+      ) {
+    if (first.id != second.id ||
+        first.title != second.title ||
+        first.dayCount != second.dayCount ||
+        first.mealCount != second.mealCount) {
+      return false;
+    }
+
+    final firstDate = DateTime.utc(
+      first.createdAt.year,
+
+      first.createdAt.month,
+
+      first.createdAt.day,
+    );
+
+    final secondDate = DateTime.utc(
+      second.createdAt.year,
+
+      second.createdAt.month,
+
+      second.createdAt.day,
+    );
+
+    if (!firstDate.isAtSameMomentAs(secondDate)) {
+      return false;
+    }
+
+    return MealPlanFirestoreMapper.haveSameDays(
+      first.days,
+
+      second.days,
+    );
+  }
+
+// ==========================================================
+// Generate deterministic planned meal identities.
+// ==========================================================
+
+  static String _plannedMealId({
+    required String planId,
+    required int dayNumber,
+    required String mealType,
+  }) {
+    final encodedPlanId = base64Url
+        .encode(
+      utf8.encode(planId),
+    )
+        .replaceAll('=', '');
+
+    return 'meal_plan_batch_'
+        '${encodedPlanId}_'
+        'd${dayNumber}_'
+        '$mealType';
+  }
+
+// ==========================================================
+// Convert planned food nutrition into per-100g values.
+// ==========================================================
+
+  static MealFoodItemEntity _plannedFoodToMealItem({
+    required PlannedFood food,
+    required String mealId,
+    required int foodIndex,
+  }) {
+    if (!food.isValid) {
+      throw ArgumentError(
+        'Invalid planned food.',
+      );
+    }
+
+    final grams = food.grams;
+
+    double per100(num total) {
+      final converted = total / grams * 100;
+
+      if (!converted.isFinite ||
+          converted < 0) {
+        throw const FormatException(
+          'Invalid converted food nutrition.',
+        );
+      }
+
+      return converted;
+    }
+
+    final caloriesPer100g = per100(
+      food.calories,
+    );
+
+    final proteinPer100g = per100(
+      food.proteinGrams,
+    );
+
+    final carbsPer100g = per100(
+      food.carbsGrams,
+    );
+
+    final fatPer100g = per100(
+      food.fatGrams,
+    );
+
+    // Unique food identity within the selected meal.
+    //
+    // Do not rely on food-name slugs because different
+    // foods can have identical normalized names.
+
+    final foodId = '${mealId}_food_$foodIndex';
+
+    return MealFoodItemEntity(
+      food: FoodItemEntity(
+        id: foodId,
+
+        name: food.name,
+
+        preparation: '',
+
+        emoji: '🍽️',
+
+        category: 'Meal plan',
+
+        servingLabel: '$grams g',
+
+        defaultServingGrams: grams,
+
+        caloriesPer100g: caloriesPer100g,
+
+        proteinPer100g: proteinPer100g,
+
+        carbsPer100g: carbsPer100g,
+
+        fatPer100g: fatPer100g,
+
+        source: FoodSource.manual,
+      ),
+
+      servingGrams: grams,
+    );
+  }
+
+// ==========================================================
+// Planned meal presentation emoji.
+// ==========================================================
+
+  static String _plannedMealEmoji(
+      String type,
+      ) {
+    switch (type.trim().toLowerCase()) {
+      case 'breakfast':
+        return '🥣';
+
+      case 'lunch':
+        return '🍗';
+
+      case 'dinner':
+        return '🐟';
+
+      case 'snack':
+      case 'snacks':
+        return '🍎';
+
+      default:
+        return '🍽️';
+    }
+  }
+
+
+  Future<List<MealEntity>> getPlannedMeals() async {
+    return List<MealEntity>.unmodifiable(
+      _plannedMeals.values,
+    );
+  }
+
+  Future<MealEntity?> getPlannedMealById(
+      String id,
+      ) async {
+    return _plannedMeals[id];
+  }
+
+  Future<List<RecipeEntity>> getPlannedRecipes() async {
+    return List<RecipeEntity>.unmodifiable(
+      _plannedRecipes.values,
+    );
+  }
+
+  Future<RecipeEntity?> getPlannedRecipeById(
+      String recipeId,
+      ) async {
+    return _plannedRecipes[recipeId];
+  }
+
+  static bool _hasSameRecipeContent(
+      RecipeEntity first,
+      RecipeEntity second,
+      ) {
+    return first.id == second.id &&
+        first.title == second.title &&
+        first.description == second.description &&
+        first.emoji == second.emoji &&
+        first.isAiGenerated == second.isAiGenerated &&
+        first.rating == second.rating &&
+        first.calories == second.calories &&
+        first.proteinGrams == second.proteinGrams &&
+        first.carbsGrams == second.carbsGrams &&
+        first.fatGrams == second.fatGrams &&
+        first.prepTimeLabel == second.prepTimeLabel &&
+        first.difficulty == second.difficulty &&
+        listEquals(
+          first.ingredients,
+          second.ingredients,
+        ) &&
+        listEquals(
+          first.steps,
+          second.steps,
+        );
+  }
+
+  Set<String> _currentPlannedRecipeIds() {
+    return Set<String>.unmodifiable(
+      _plannedRecipes.keys,
+    );
+  }
+
+  void _emitPlannedRecipeIds() {
+    if (_plannedRecipeUpdates.isClosed) {
+      return;
+    }
+
+    _plannedRecipeUpdates.add(
+      _currentPlannedRecipeIds(),
+    );
+  }
+
+  Stream<Set<String>> watchPlannedRecipeIds() {
+    return Stream<Set<String>>.multi(
+          (controller) {
+        final subscription =
+        _plannedRecipeUpdates.stream.listen(
+          controller.add,
+          onError: controller.addError,
+          onDone: controller.close,
+        );
+
+        controller.onCancel = subscription.cancel;
+
+        // Emit the existing saved recipe IDs immediately.
+
+        controller.add(
+          _currentPlannedRecipeIds(),
+        );
+      },
+    );
+  }
+
 }

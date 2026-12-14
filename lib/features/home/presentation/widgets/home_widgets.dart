@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:nutrivision/core/constants/app_colors.dart';
 import 'package:nutrivision/core/theme/app_theme_colors.dart';
@@ -521,22 +522,42 @@ class MealTile extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              FoodImageWidget(
-                imageUrl: meal.imageUrl,
-                assetPath: meal.assetPath,
-                emoji: meal.displayEmoji,
-                width: 60,
-                height: 60,
-                borderRadius: 14,
-                emojiSize: 28,
-                fit: meal.isCommercialCover
-                    ? BoxFit.contain
-                    : BoxFit.cover,
-                backgroundColor:
-                context.nutriPrimary.withValues(
-                  alpha: 0.10,
+
+              if (meal.photoBytes != null &&
+                  meal.photoBytes!.isNotEmpty)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Image.memory(
+                    Uint8List.fromList(meal.photoBytes!),
+                    width: 60,
+                    height: 60,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => FoodImageWidget(
+                      imageUrl: meal.imageUrl,
+                      assetPath: meal.assetPath,
+                      emoji: meal.displayEmoji,
+                      width: 60,
+                      height: 60,
+                      borderRadius: 14,
+                    ),
+                  ),
+                )
+              else
+                FoodImageWidget(
+                  imageUrl: meal.imageUrl,
+                  assetPath: meal.assetPath,
+                  emoji: meal.displayEmoji,
+                  width: 60,
+                  height: 60,
+                  borderRadius: 14,
+                  emojiSize: 28,
+                  fit: meal.isCommercialCover
+                      ? BoxFit.contain
+                      : BoxFit.cover,
+                  backgroundColor:
+                  context.nutriPrimary.withValues(alpha: 0.10),
                 ),
-              ),
+
 
               const SizedBox(width: 12),
 

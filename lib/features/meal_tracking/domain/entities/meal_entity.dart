@@ -68,6 +68,7 @@ class MealEntity {
   final String mealType;
   final String timeLabel;
   final String emoji;
+  final List<int>? photoBytes;
   final List<MealFoodItemEntity> items;
 
   final DateTime? loggedAt;
@@ -81,6 +82,7 @@ class MealEntity {
     required this.timeLabel,
     required this.emoji,
     required this.items,
+    this.photoBytes,
     this.loggedAt,
     this.createdAt,
     this.updatedAt,
@@ -154,6 +156,7 @@ class MealEntity {
     DateTime? loggedAt,
     DateTime? createdAt,
     DateTime? updatedAt,
+    List<int>? photoBytes,
   }) {
     return MealEntity(
       id: id ?? this.id,
@@ -165,6 +168,7 @@ class MealEntity {
       loggedAt: loggedAt ?? this.loggedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      photoBytes: photoBytes ?? this.photoBytes,
     );
   }
 }

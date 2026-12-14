@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -12,6 +11,7 @@ import 'package:nutrivision/features/meal_tracking/data/datasources/meal_mock_da
 import 'package:nutrivision/features/meal_tracking/data/repositories/meal_repository_impl.dart';
 import 'package:nutrivision/features/meal_tracking/domain/entities/meal_entity.dart';
 import 'package:nutrivision/features/meal_tracking/domain/usecases/update_meal_usecase.dart';
+import 'package:nutrivision/core/services/auth_session_service.dart';
 
 const testFood = FoodItemEntity(
   id: 'test_chicken',
@@ -123,12 +123,16 @@ void main() {
       );
     });
 
+
     test('rejects a different user UID', () {
       expect(
             () => repository.ensureSession(userB),
-        throwsStateError,
+        throwsA(
+          isA<AuthSessionChangedException>(),
+        ),
       );
     });
+
 
     test('rejects session capture after sign out',
             () async {

@@ -1,6 +1,6 @@
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:nutrivision/features/goals/cubit/goals_state.dart';
+import 'package:nutrivision/features/goals/presentation/cubit/goals_state.dart';
 import 'package:nutrivision/features/goals/domain/entities/user_goals_entity.dart';
 import 'package:nutrivision/features/goals/domain/usecases/get_goals_usecase.dart';
 import 'package:nutrivision/features/goals/domain/usecases/save_goals_usecase.dart';

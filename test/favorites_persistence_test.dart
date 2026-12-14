@@ -373,25 +373,50 @@ void main() {
       );
     });
 
-    test('corrupted JSON falls back to default seed',
-            () async {
-          SharedPreferences.setMockInitialValues({
-            storageKey: 'invalid JSON',
-          });
 
-          final corruptedPreferences =
-          await SharedPreferences.getInstance();
+    test(
+      'corrupted JSON is rejected without overwriting storage',
+          () async {
+        const corruptedJson = 'invalid JSON';
 
-          final restoredDataSource =
-          FavoritesLocalDataSource(
-            preferences: corruptedPreferences,
+        SharedPreferences.setMockInitialValues({
+          storageKey: corruptedJson,
+        });
+
+        final corruptedPreferences =
+        await SharedPreferences.getInstance();
+
+        final restoredDataSource =
+        FavoritesLocalDataSource(
+          preferences: corruptedPreferences,
+        );
+
+        try {
+          await expectLater(
+            restoredDataSource.getFavorites(),
+            throwsA(isA<FormatException>()),
           );
 
-          final items =
-          await restoredDataSource.getFavorites();
+          expect(
+            corruptedPreferences.getString(storageKey),
+            corruptedJson,
+          );
 
-          expect(items.length, 5);
-        });
+          await expectLater(
+            restoredDataSource.toggleFavorite(testFood),
+            throwsA(isA<FormatException>()),
+          );
+
+          expect(
+            corruptedPreferences.getString(storageKey),
+            corruptedJson,
+          );
+        } finally {
+          await restoredDataSource.dispose();
+        }
+      },
+    );
+
   });
 
   group('Favorites Live Updates', () {

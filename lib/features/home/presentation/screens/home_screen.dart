@@ -1,6 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -683,33 +682,31 @@ class _HomeContent extends StatelessWidget {
                     ),
                   ),
 
-                  // Developer tools: Debug mode only.
-
-                  if (kDebugMode) ...[
-                    const SizedBox(width: 8),
-
-                    IconButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                            const DevNavigationHub(),
-                          ),
-                        );
-                      },
-
-                      tooltip: arabic
-                          ? 'شاشات المطور'
-                          : 'Developer Screens',
-
-                      icon: Icon(
-                        Icons.developer_mode_rounded,
-                        color:
-                        theme.colorScheme.primary,
+                  // User tools: available in every build mode.
+                  const SizedBox(width: 8),
+                  IconButton(
+                    onPressed: () {
+                      Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ToolsHub(),
+                        ),
+                      );
+                    },
+                    tooltip: arabic ? 'الأدوات' : 'Tools',
+                    style: IconButton.styleFrom(
+                      backgroundColor: theme.colorScheme.primary
+                          .withValues(alpha: 0.10),
+                      foregroundColor: theme.colorScheme.primary,
+                      minimumSize: const Size(46, 46),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                  ],
+                    icon: const Icon(
+                      Icons.grid_view_rounded,
+                      size: 24,
+                    ),
+                  ),
                 ],
               ),
 

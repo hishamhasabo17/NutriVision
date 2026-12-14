@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -444,17 +445,18 @@ class _MealDetailsView extends StatelessWidget {
     );
   }
 
+
   Future<void> _onToggleFavorite(
       BuildContext context,
       ) async {
     final cubit = context.read<MealDetailsCubit>();
 
+    final currentMealId = cubit.state.meal?.id;
+
     if (cubit.isClosed ||
-        cubit.isUpdating ||
-        cubit.state.isTogglingFavorite ||
-        cubit.state.isFavoriteLoading ||
-        cubit.state.isDeleting ||
-        cubit.state.isDeleted ||
+        cubit.isSessionInvalidated ||
+        !cubit.canToggleFavorite ||
+        currentMealId == null ||
         ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
@@ -463,6 +465,9 @@ class _MealDetailsView extends StatelessWidget {
 
     if (!context.mounted ||
         cubit.isClosed ||
+        cubit.isSessionInvalidated ||
+        cubit.state.isDeleted ||
+        cubit.state.meal?.id != currentMealId ||
         ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
@@ -470,7 +475,11 @@ class _MealDetailsView extends StatelessWidget {
     if (cubit.state.favoriteError != null) {
       final l10n = AppLocalizations.of(context);
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      final messenger = ScaffoldMessenger.of(context);
+
+      messenger.hideCurrentSnackBar();
+
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
             l10n.failedToUpdateFavorite,
@@ -480,6 +489,7 @@ class _MealDetailsView extends StatelessWidget {
       );
     }
   }
+
 
   // ----------------------------------------------------------
   // Delete meal confirmation.
@@ -880,6 +890,23 @@ class _MealDetailsView extends StatelessWidget {
                   ),
 
                   const SizedBox(height: 12),
+
+                  // Captured meal photo (optional for older meals).
+                  if (meal.photoBytes != null &&
+                      meal.photoBytes!.isNotEmpty) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Image.memory(
+                        Uint8List.fromList(meal.photoBytes!),
+                        key: ValueKey('meal_details_photo_${meal.id}'),
+                        width: double.infinity,
+                        height: 200,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
 
                   // ------------------------------------------
                   // Nutrition summary.

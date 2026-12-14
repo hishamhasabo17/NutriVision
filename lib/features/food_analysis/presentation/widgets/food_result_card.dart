@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:nutrivision/core/theme/app_theme_colors.dart';
@@ -8,7 +7,7 @@ import 'package:nutrivision/core/widgets/nutri_card.dart';
 import 'package:nutrivision/features/food_analysis/domain/entities/food_item_entity.dart';
 import 'package:nutrivision/features/food_analysis/presentation/localization/food_localization.dart';
 import 'package:nutrivision/l10n/app_localizations.dart';
-
+import 'package:nutrivision/core/services/food_category_image_service.dart';
 class FoodResultCard extends StatelessWidget {
   final FoodItemEntity food;
   final FoodSortBy activeSort;
@@ -101,6 +100,11 @@ class FoodResultCard extends StatelessWidget {
             imageUrl: food.imageUrl,
             assetPath: FoodImageService.assetForFood(food),
             emoji: FoodImageService.emojiForFood(food),
+            fallbackIcon:
+            FoodCategoryImageService.iconForFood(food),
+            fallbackSemanticLabel: isArabic
+                ? 'رمز توضيحي لفئة الطعام'
+                : 'Illustrative food category icon',
             width: 54,
             height: 54,
             borderRadius: 14,
@@ -110,6 +114,7 @@ class FoodResultCard extends StatelessWidget {
                 : BoxFit.cover,
             backgroundColor: context.nutriIconTint,
           ),
+
 
           const SizedBox(width: 12),
 

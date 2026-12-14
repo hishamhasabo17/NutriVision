@@ -5,7 +5,7 @@ import 'package:nutrivision/core/routes/app_routes.dart';
 import 'package:nutrivision/core/theme/app_theme_colors.dart';
 import 'package:nutrivision/core/widgets/nutri_reveal.dart';
 import 'package:nutrivision/features/auth/presentation/screens/login_screen.dart';
-import 'package:nutrivision/features/goals/view/goals_screen.dart';
+import 'package:nutrivision/features/goals/presentation/screens/goals_screen.dart';
 import 'package:nutrivision/features/profile/data/profile_repository.dart';
 import 'package:nutrivision/features/profile/presentation/screens/edit_profile_screen.dart';
 import 'package:nutrivision/features/profile/presentation/screens/notifications_screen.dart';
