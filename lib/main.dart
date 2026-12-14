@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:firebase_app_check/firebase_app_check.dart';
@@ -6,6 +7,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import 'package:nutrivision/core/di/injection_container.dart';
 import 'package:nutrivision/core/localization/locale_cubit.dart';
 import 'package:nutrivision/core/routes/app_routes.dart';
@@ -22,18 +24,37 @@ import 'package:nutrivision/l10n/app_localizations.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  if (kDebugMode) {
-    await FirebaseAppCheck.instance.activate(
-      providerAndroid: const AndroidDebugProvider(),
-      providerApple: const AppleDebugProvider(),
-    );
-  }
+  // Initialize Firebase.
+
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  // Activate App Check in both debug and release builds.
+
+  await FirebaseAppCheck.instance.activate(
+    providerAndroid: kDebugMode
+        ? const AndroidDebugProvider()
+        : const AndroidPlayIntegrityProvider(),
+    providerApple: kDebugMode
+        ? const AppleDebugProvider()
+        : const AppleDeviceCheckProvider(),
+  );
+
+  // Initialize dependency injection.
 
   await initServiceLocator();
 
-  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-  unawaited(PushNotifications.instance.initialize());
+  // Initialize Firebase Cloud Messaging.
+
+  FirebaseMessaging.onBackgroundMessage(
+    firebaseMessagingBackgroundHandler,
+  );
+
+  unawaited(
+    PushNotifications.instance.initialize(),
+  );
+
   FcmTokenSync.instance.start();
 
   runApp(const NutriVisionApp());
@@ -55,29 +76,35 @@ class NutriVisionApp extends StatelessWidget {
       ],
       child: AccountPreferencesSync(
         child: BlocBuilder<ThemeCubit, ThemeMode>(
-        builder: (context, themeMode) {
-          return BlocBuilder<LocaleCubit, Locale>(
-            builder: (context, locale) {
-              return MaterialApp(
-                title: 'NutriVision',
-                debugShowCheckedModeBanner: false,
+          builder: (context, themeMode) {
+            return BlocBuilder<LocaleCubit, Locale>(
+              builder: (context, locale) {
+                return MaterialApp(
+                  title: 'NutriVision',
+                  debugShowCheckedModeBanner: false,
 
-                locale: locale,
-                localizationsDelegates:
-                AppLocalizations.localizationsDelegates,
-                supportedLocales:
-                AppLocalizations.supportedLocales,
+                  locale: locale,
 
-                theme: LightTheme.forLocale(locale),
-                darkTheme: DarkTheme.forLocale(locale),
-                themeMode: themeMode,
+                  localizationsDelegates:
+                  AppLocalizations.localizationsDelegates,
 
-                home: const SplashScreen(),
-                onGenerateRoute: AppRoutes.onGenerateRoute,
-              );
-            },
-          );
-        },
+                  supportedLocales:
+                  AppLocalizations.supportedLocales,
+
+                  theme: LightTheme.forLocale(locale),
+
+                  darkTheme: DarkTheme.forLocale(locale),
+
+                  themeMode: themeMode,
+
+                  home: const SplashScreen(),
+
+                  onGenerateRoute:
+                  AppRoutes.onGenerateRoute,
+                );
+              },
+            );
+          },
         ),
       ),
     );

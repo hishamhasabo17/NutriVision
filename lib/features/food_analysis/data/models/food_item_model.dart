@@ -9,27 +9,24 @@ class FoodItemModel extends FoodItemEntity {
     required super.emoji,
     required super.category,
     required super.servingLabel,
-
     super.servingUnit,
-
     required super.defaultServingGrams,
     super.detailServingGrams,
-
     required super.caloriesPer100g,
     required super.proteinPer100g,
     required super.carbsPer100g,
     required super.fatPer100g,
-
     super.fiberPer100g,
     super.sugarPer100g,
-
     super.hasFiberData,
     super.hasSugarData,
-
     super.source,
     super.externalId,
     super.imageUrl,
     super.barcode,
+    super.dataType,
+    super.brandName,
+    super.brandOwner,
   });
 
   factory FoodItemModel.fromJson(
@@ -100,6 +97,19 @@ class FoodItemModel extends FoodItemEntity {
       externalId: json['externalId'] as String?,
       imageUrl: json['imageUrl'] as String?,
       barcode: json['barcode'] as String?,
+
+      dataType: _readOptionalText(
+        json['dataType'],
+      ),
+
+      brandName: _readOptionalText(
+        json['brandName'],
+      ) ??
+          _readOptionalText(json['brand']),
+
+      brandOwner: _readOptionalText(
+        json['brandOwner'],
+      ),
     );
   }
 
@@ -137,13 +147,28 @@ class FoodItemModel extends FoodItemEntity {
       externalId: entity.externalId,
       imageUrl: entity.imageUrl,
       barcode: entity.barcode,
+
+      dataType: entity.dataType,
+      brandName: entity.brandName,
+      brandOwner: entity.brandOwner,
     );
+  }
+
+  static String? _readOptionalText(
+      dynamic value,
+      ) {
+    if (value is! String) {
+      return null;
+    }
+
+    final text = value.trim();
+
+    return text.isEmpty ? null : text;
   }
 
   static ServingUnit _parseServingUnit(
       dynamic value,
       ) {
-    // Old saved records used grams.
     if (value == null) {
       return ServingUnit.grams;
     }
@@ -195,7 +220,9 @@ class FoodItemModel extends FoodItemEntity {
     return true;
   }
 
-  static FoodSource _parseSource(dynamic value) {
+  static FoodSource _parseSource(
+      dynamic value,
+      ) {
     if (value == null) {
       return FoodSource.mock;
     }
@@ -237,6 +264,18 @@ class FoodItemModel extends FoodItemEntity {
       'externalId': externalId,
       'imageUrl': imageUrl,
       'barcode': barcode,
+
+      if (dataType != null)
+        'dataType': dataType,
+
+      if (brandName != null)
+        'brandName': brandName,
+
+      if (brandOwner != null)
+        'brandOwner': brandOwner,
+
+      if (brand != null)
+        'brand': brand,
     };
   }
 }

@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -10,6 +9,8 @@ import 'package:nutrivision/features/favorites/data/datasources/favorites_local_
 import 'package:nutrivision/features/favorites/data/datasources/favorites_remote_datasource.dart';
 import 'package:nutrivision/features/favorites/data/repositories/favorites_repository_impl.dart';
 import 'package:nutrivision/features/favorites/domain/entities/favorite_item_entity.dart';
+import 'package:nutrivision/core/services/auth_session_service.dart';
+import 'package:nutrivision/features/recommendations/domain/entities/recipe_entity.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -28,6 +29,35 @@ void main() {
     imageUrl: 'https://example.com/nutella.jpg',
   );
 
+
+  const testRecipeSnapshot = RecipeEntity(
+    id: 'test_recipe',
+    title: 'Chicken Salad',
+    description: 'A healthy grilled chicken salad.',
+    emoji: '🥗',
+    isAiGenerated: false,
+    rating: 4.5,
+    calories: 350,
+    proteinGrams: 30,
+    carbsGrams: 35,
+    fatGrams: 10,
+    prepTimeLabel: '20 min',
+    difficulty: 'Easy',
+    ingredients: [
+      'Grilled chicken breast',
+      'Lettuce',
+      'Tomatoes',
+      'Cucumber',
+      'Olive oil',
+    ],
+    steps: [
+      'Grill the chicken breast.',
+      'Wash and chop the vegetables.',
+      'Combine the chicken and vegetables.',
+      'Add olive oil and serve.',
+    ],
+  );
+
   const testRecipe = FavoriteItemEntity(
     id: 'test_recipe',
     type: FavoriteType.recipe,
@@ -36,7 +66,9 @@ void main() {
     emoji: '🥗',
     calories: 350,
     proteinGrams: 30,
+    recipeSnapshot: testRecipeSnapshot,
   );
+
 
   late FakeFirebaseFirestore firestore;
   late FavoritesRemoteDataSource remoteDataSource;
@@ -106,7 +138,7 @@ void main() {
 
           await expectLater(
             repository.toggleFavorite(testFood),
-            throwsStateError,
+            throwsA(isA<AuthSessionRequiredException>()),
           );
 
           final storedItems =
@@ -118,53 +150,65 @@ void main() {
           expect(storedItems.single.id, testFood.id);
         });
 
-    test('live stream restores favorites after signing in again',
-            () async {
-          await repository.toggleFavorite(testFood);
 
-          final iterator =
-          StreamIterator<List<FavoriteItemEntity>>(
-            repository.watchFavorites(),
+    test(
+      'new stream restores favorites after signing in again',
+          () async {
+        await repository.toggleFavorite(testFood);
+
+        const timeout = Duration(seconds: 5);
+
+        final iterator =
+        StreamIterator<List<FavoriteItemEntity>>(
+          repository.watchFavorites(),
+        );
+
+        try {
+          bool foundFavorite = false;
+
+          while (await iterator.moveNext().timeout(timeout)) {
+            if (iterator.current.contains(testFood)) {
+              foundFavorite = true;
+              break;
+            }
+          }
+
+          expect(foundFavorite, isTrue);
+
+          await auth.signOut();
+
+          await expectLater(
+            iterator.moveNext().timeout(timeout),
+            throwsA(isA<AuthSessionChangedException>()),
           );
 
-          Future<void> waitForItems(
-              bool Function(List<FavoriteItemEntity>) predicate,
-              ) async {
-            while (await iterator.moveNext()) {
-              if (predicate(iterator.current)) {
-                return;
-              }
-            }
+          expect(
+            await iterator.moveNext().timeout(timeout),
+            isFalse,
+          );
 
-            fail('Favorites stream ended unexpectedly.');
-          }
+          await auth.signInWithEmailAndPassword(
+            email: 'usera@example.com',
+            password: 'test-password',
+          );
 
-          try {
-            await waitForItems(
-                  (items) => items.contains(testFood),
-            ).timeout(const Duration(seconds: 5));
+          expect(auth.currentUser?.uid, userA);
 
-            await auth.signOut();
+          final restoredItems = await repository
+              .watchFavorites()
+              .firstWhere(
+                (items) => items.contains(testFood),
+          )
+              .timeout(timeout);
 
-            await waitForItems(
-                  (items) => items.isEmpty,
-            ).timeout(const Duration(seconds: 5));
+          expect(restoredItems.length, 1);
+          expect(restoredItems.single.id, testFood.id);
+        } finally {
+          await iterator.cancel();
+        }
+      },
+    );
 
-            await auth.signInWithEmailAndPassword(
-              email: 'usera@example.com',
-              password: 'test-password',
-            );
-
-            await waitForItems(
-                  (items) => items.contains(testFood),
-            ).timeout(const Duration(seconds: 5));
-
-            expect(iterator.current.length, 1);
-            expect(iterator.current.single.id, testFood.id);
-          } finally {
-            await iterator.cancel();
-          }
-        });
 
     test('cancelled stream stops receiving updates',
             () async {
@@ -481,24 +525,35 @@ void main() {
           );
         });
 
-    test('signed-out user receives empty favorites',
-            () async {
-          await repository.toggleFavorite(testFood);
 
-          await auth.signOut();
+    test(
+      'signed-out user receives empty favorites',
+          () async {
+        await repository.toggleFavorite(testFood);
 
-          final items = await repository.getFavorites();
+        await auth.signOut();
 
-          expect(items, isEmpty);
+        final items = await repository.getFavorites();
 
-          expect(
-            await repository.isFavorite(
-              id: testFood.id,
-              type: testFood.type,
-            ),
-            isFalse,
-          );
-        });
+        expect(items, isEmpty);
+
+        await expectLater(
+          repository.isFavorite(
+            id: testFood.id,
+            type: testFood.type,
+          ),
+          throwsA(isA<AuthSessionRequiredException>()),
+        );
+
+        final storedItems =
+        await remoteDataSource.getFavorites(
+          uid: userA,
+        );
+
+        expect(storedItems, contains(testFood));
+      },
+    );
+
 
     test('signed-out user cannot toggle favorites',
             () async {
@@ -506,7 +561,7 @@ void main() {
 
           await expectLater(
             repository.toggleFavorite(testFood),
-            throwsStateError,
+            throwsA(isA<AuthSessionRequiredException>()),
           );
         });
 
@@ -519,7 +574,7 @@ void main() {
               id: testFood.id,
               type: testFood.type,
             ),
-            throwsStateError,
+            throwsA(isA<AuthSessionRequiredException>()),
           );
         });
 
@@ -569,42 +624,60 @@ void main() {
           expect(itemsB.single.id, testRecipe.id);
         });
 
-    test('signing out clears live favorites stream',
-            () async {
-          await repository.toggleFavorite(testFood);
 
-          final iterator = StreamIterator<List<FavoriteItemEntity>>(
-            repository.watchFavorites(),
+    test(
+      'signing out invalidates the live favorites stream',
+          () async {
+        await repository.toggleFavorite(testFood);
+
+        const timeout = Duration(seconds: 5);
+
+        final iterator =
+        StreamIterator<List<FavoriteItemEntity>>(
+          repository.watchFavorites(),
+        );
+
+        try {
+          bool foundFavorite = false;
+
+          while (await iterator.moveNext().timeout(timeout)) {
+            if (iterator.current.contains(testFood)) {
+              foundFavorite = true;
+              break;
+            }
+          }
+
+          expect(foundFavorite, isTrue);
+
+          await auth.signOut();
+
+          await expectLater(
+            iterator.moveNext().timeout(timeout),
+            throwsA(isA<AuthSessionChangedException>()),
           );
 
-          try {
-            bool foundFavorite = false;
+          expect(
+            await iterator.moveNext().timeout(timeout),
+            isFalse,
+          );
 
-            while (await iterator
-                .moveNext()
-                .timeout(const Duration(seconds: 5))) {
-              if (iterator.current.contains(testFood)) {
-                foundFavorite = true;
-                break;
-              }
-            }
+          expect(
+            await repository.getFavorites(),
+            isEmpty,
+          );
 
-            expect(foundFavorite, isTrue);
+          final storedItems =
+          await remoteDataSource.getFavorites(
+            uid: userA,
+          );
 
-            await auth.signOut();
+          expect(storedItems, contains(testFood));
+        } finally {
+          await iterator.cancel();
+        }
+      },
+    );
 
-            expect(
-              await iterator
-                  .moveNext()
-                  .timeout(const Duration(seconds: 5)),
-              isTrue,
-            );
-
-            expect(iterator.current, isEmpty);
-          } finally {
-            await iterator.cancel();
-          }
-        });
 
     test('signing in again restores account favorites',
             () async {

@@ -388,4 +388,70 @@ void main() {
       expect(json['sugarPer100g'], 0);
     });
   });
+
+  group('Open Food Facts quantity unit formats', () {
+    final examples = <String, ServingUnit>{
+      '500 ml': ServingUnit.milliliters,
+      '1.5 litres': ServingUnit.milliliters,
+      '250 milliliters': ServingUnit.milliliters,
+      '12 fl. oz.': ServingUnit.milliliters,
+      '٣٣٠ مل': ServingUnit.milliliters,
+      '١٫٥ لتر': ServingUnit.milliliters,
+      '500 grams': ServingUnit.grams,
+      '2 kilograms': ServingUnit.grams,
+      '100 milligrams': ServingUnit.grams,
+      '250 جرام': ServingUnit.grams,
+    };
+
+    for (final entry in examples.entries) {
+      test('detects quantity unit: ${entry.key}', () {
+        final json = Map<String, dynamic>.from(
+          productJson,
+        )..remove('product_quantity_unit');
+
+        final food = OpenFoodFactsModel.fromJson({
+          ...json,
+          'quantity': entry.key,
+        });
+
+        expect(food.servingUnit, entry.value);
+
+        expect(food.defaultServingAmount, 100);
+      });
+    }
+
+    test('does not rescale normalized per 100 nutrition', () {
+      final food = OpenFoodFactsModel.fromJson({
+        ...productJson,
+        'nutrition_data_per': 'serving',
+        'serving_quantity': 20,
+        'serving_quantity_unit': 'g',
+        'nutriments': {
+          'energy-kcal_100g': 500,
+          'energy-kcal_serving': 100,
+          'proteins_100g': 10,
+          'carbohydrates_100g': 50,
+          'fat_100g': 30,
+        },
+      });
+
+      expect(food.caloriesPer100g, 500);
+      expect(food.caloriesForGrams(20), 100);
+    });
+
+    test('rejects ambiguous mass and volume descriptions', () {
+      final json = Map<String, dynamic>.from(
+        productJson,
+      )..remove('product_quantity_unit');
+
+      expect(
+            () => OpenFoodFactsModel.fromJson({
+          ...json,
+          'quantity': '500 ml / 520 g',
+        }),
+        throwsFormatException,
+      );
+    });
+  });
+
 }

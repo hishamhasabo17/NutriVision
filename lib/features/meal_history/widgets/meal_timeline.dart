@@ -12,6 +12,9 @@ class MealTimelineItem extends StatelessWidget {
   final bool showLine;
   final VoidCallback? onTap;
 
+  final String? subtitle;
+  final String? additionalFoods;
+
   const MealTimelineItem({
     super.key,
     required this.time,
@@ -22,29 +25,81 @@ class MealTimelineItem extends StatelessWidget {
     required this.leadingIcon,
     this.showLine = true,
     this.onTap,
+    this.subtitle,
+    this.additionalFoods,
   });
+
+  // Keep AM / PM and Arabic time periods
+  // on a separate line.
+  String _formatTimelineTime(String value) {
+    final normalized = value
+        .trim()
+        .replaceAll(RegExp(r'[\u200E\u200F\u061C]'), '');
+
+    return normalized.replaceFirstMapped(
+      RegExp(
+        r'\s*(AM|PM|ص|م)$',
+        caseSensitive: false,
+      ),
+          (match) => '\n${match.group(1)}',
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final muted = context.nutriTextSecondary;
+    final primary = context.nutriTextPrimary;
+
+    final hasDistinctTitle =
+        mealTitle.trim().isNotEmpty &&
+            mealTitle.trim().toLowerCase() !=
+                mealType.trim().toLowerCase();
+
+    final title = hasDistinctTitle
+        ? mealTitle
+        : mealType;
+
+    final hasSubtitle =
+        subtitle?.trim().isNotEmpty ?? false;
+
+    final formattedTime = _formatTimelineTime(
+      time,
+    );
+
     return IntrinsicHeight(
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment:
+        CrossAxisAlignment.stretch,
         children: [
-          // Timeline and time
+          // Timeline and formatted meal time.
           SizedBox(
-            width: 46,
+            width: 44,
             child: Column(
               children: [
-                Text(
-                  time,
-                  textDirection: TextDirection.ltr,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'Manrope',
-                    fontSize: 12,
-                    color: context.nutriTextSecondary,
-                  ),
-                ),
+                if (formattedTime.isNotEmpty)
+                  for (final part
+                  in formattedTime.split('\n'))
+                    if (part.trim().isNotEmpty)
+                      SizedBox(
+                        width: double.infinity,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            part.trim(),
+                            textDirection:
+                            TextDirection.ltr,
+                            textAlign:
+                            TextAlign.center,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              height: 1.4,
+                              color: muted,
+                            ),
+                          ),
+                        ),
+                      ),
 
                 const SizedBox(height: 6),
 
@@ -61,107 +116,173 @@ class MealTimelineItem extends StatelessWidget {
 
           const SizedBox(width: 8),
 
-          // Meal card
+          // Meal card.
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(
+                bottom: 12,
+              ),
               child: Card(
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: onTap,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius:
+                  BorderRadius.circular(16),
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
+                    padding:
+                    const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment:
+                      CrossAxisAlignment.start,
+                      mainAxisAlignment:
+                      MainAxisAlignment.center,
                       children: [
-                        // Meal icon
-                        Container(
-                          width: 54,
-                          height: 54,
-                          decoration: BoxDecoration(
-                            color: context.nutriBackground,
-                            borderRadius:
-                            BorderRadius.circular(14),
-                            border: Border.all(
-                              color: context.nutriBorder,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: leadingIcon,
-                        ),
-
-                        const SizedBox(width: 12),
-
-                        // Meal information
-                        Expanded(
-                          flex: 3,
-                          child: Column(
-                            crossAxisAlignment:
-                            CrossAxisAlignment.start,
-                            mainAxisAlignment:
-                            MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                mealType,
-                                textAlign: TextAlign.start,
-                                style: TextStyle(
-                                  fontFamily: 'Manrope',
-                                  fontSize: 14,
-                                  color: context.nutriTextSecondary,
+                        Row(
+                          crossAxisAlignment:
+                          CrossAxisAlignment.center,
+                          children: [
+                            // Food image.
+                            SizedBox(
+                              width: 54,
+                              height: 54,
+                              child: ClipRRect(
+                                borderRadius:
+                                BorderRadius.circular(
+                                  14,
                                 ),
+                                child: leadingIcon,
                               ),
+                            ),
 
-                              const SizedBox(height: 2),
+                            const SizedBox(width: 10),
 
-                              Text(
-                                mealTitle,
-                                textAlign: TextAlign.start,
-                                style: TextStyle(
-                                  fontFamily: 'Manrope',
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: context.nutriTextPrimary,
-                                ),
+                            // Meal type and food name.
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment:
+                                CrossAxisAlignment.start,
+                                children: [
+                                  if (hasDistinctTitle) ...[
+                                    Text(
+                                      mealType,
+                                      maxLines: 1,
+                                      overflow:
+                                      TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: muted,
+                                      ),
+                                    ),
+
+                                    const SizedBox(
+                                      height: 3,
+                                    ),
+                                  ],
+
+                                  Text(
+                                    title,
+                                    maxLines: 2,
+                                    overflow:
+                                    TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight:
+                                      FontWeight.w700,
+                                      color: primary,
+                                    ),
+                                  ),
+
+                                  // Additional food items.
+                                  if (hasSubtitle) ...[
+                                    const SizedBox(
+                                      height: 4,
+                                    ),
+
+                                    Tooltip(
+                                      message:
+                                      additionalFoods ??
+                                          subtitle!,
+                                      child: Text(
+                                        subtitle!,
+                                        maxLines: 2,
+                                        overflow:
+                                        TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight:
+                                          FontWeight.w600,
+                                          color:
+                                          context.nutriPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+
+                            // Meal details navigation.
+                            if (onTap != null) ...[
+                              const SizedBox(width: 4),
+
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                textDirection:
+                                Directionality.of(context),
+                                color: muted,
+                                size: 18,
                               ),
                             ],
-                          ),
+                          ],
                         ),
 
-                        const SizedBox(width: 8),
+                        const SizedBox(height: 10),
 
-                        // Nutrition information
-                        Flexible(
-                          flex: 2,
-                          child: Column(
-                            crossAxisAlignment:
-                            CrossAxisAlignment.end,
-                            mainAxisAlignment:
-                            MainAxisAlignment.center,
-                            children: [
-                              Text(
+                        Divider(
+                          height: 1,
+                          color: context.nutriBorder,
+                        ),
+
+                        const SizedBox(height: 10),
+
+                        // Nutrition information.
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
                                 calories,
-                                textAlign: TextAlign.end,
+                                maxLines: 2,
+                                overflow:
+                                TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Manrope',
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: context.nutriTextPrimary,
+                                  fontSize: 13,
+                                  fontWeight:
+                                  FontWeight.w700,
+                                  color: primary,
                                 ),
                               ),
+                            ),
 
-                              const SizedBox(height: 3),
+                            const SizedBox(width: 8),
 
-                              Text(
+                            Flexible(
+                              child: Text(
                                 protein,
                                 textAlign: TextAlign.end,
+                                maxLines: 2,
+                                overflow:
+                                TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Manrope',
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: context.nutriPrimary,
+                                  fontSize: 12,
+                                  fontWeight:
+                                  FontWeight.w600,
+                                  color:
+                                  context.nutriPrimary,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

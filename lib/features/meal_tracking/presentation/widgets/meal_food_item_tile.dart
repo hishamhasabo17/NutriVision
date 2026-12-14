@@ -25,8 +25,14 @@ class MealFoodItemTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
 
+    final locale = Localizations.localeOf(context);
+
+    final localeName = locale.toString();
+
+    final isArabic = locale.languageCode == 'ar';
+
     final numberFormat = NumberFormat.decimalPattern(
-      Localizations.localeOf(context).toString(),
+      localeName,
     );
 
     final food = item.food;
@@ -36,36 +42,66 @@ class MealFoodItemTile extends StatelessWidget {
       food,
     );
 
+    final brand = FoodLocalization.brandLabel(food);
+
+    final identity = FoodLocalization.identityLabel(
+      food,
+      isArabic: isArabic,
+    );
+
+    final preparation =
+    FoodLocalization.preparationLabel(
+      l10n,
+      food,
+      isArabic: isArabic,
+    );
+
+    final isCommercial =
+    FoodImageService.isCommercialFood(food);
+
     final servingUnit = item.isLiquid
         ? l10n.milliliterUnit
         : l10n.gramUnit;
 
+    final servingAmount =
+    FoodLocalization.formatNutrient(
+      item.servingAmount,
+      localeName,
+    );
+
     final displaySubtitle =
-        '${numberFormat.format(item.servingAmount.round())} '
-        '$servingUnit'
+        '$servingAmount $servingUnit'
         ' · '
         '${numberFormat.format(item.calories)} '
         '${l10n.kcalUnit}';
+
+    final protein =
+    FoodLocalization.formatNutrient(
+      item.exactProtein,
+      localeName,
+    );
+
+    final displayProtein =
+        '$protein ${l10n.gramUnit} ${l10n.protein}';
 
     return NutriCard(
       onTap: onTap,
       padding: const EdgeInsets.all(10),
       child: Row(
         children: [
-          // Food image with local and emoji fallbacks.
           FoodImageWidget(
             imageUrl: food.imageUrl,
-            assetPath: FoodImageService.assetFor(
-              food.name,
-            ),
-            emoji: FoodImageService.emojiFor(
-              food.name,
-              fallback: food.emoji,
-            ),
+            assetPath:
+            FoodImageService.assetForFood(food),
+            emoji:
+            FoodImageService.emojiForFood(food),
             width: 48,
             height: 48,
             borderRadius: 14,
             emojiSize: 24,
+            fit: isCommercial
+                ? BoxFit.contain
+                : BoxFit.cover,
             backgroundColor: context.nutriIconTint,
           ),
 
@@ -73,7 +109,8 @@ class MealFoodItemTile extends StatelessWidget {
 
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment:
+              CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
@@ -88,7 +125,51 @@ class MealFoodItemTile extends StatelessWidget {
                   ),
                 ),
 
-                const SizedBox(height: 2),
+                if (brand != null) ...[
+                  const SizedBox(height: 3),
+
+                  Text(
+                    brand,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: context.nutriTextSecondary,
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 3),
+
+                Text(
+                  identity,
+                  textAlign: TextAlign.start,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: context.nutriTextSecondary,
+                  ),
+                ),
+
+                if (preparation.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+
+                  Text(
+                    preparation,
+                    textAlign: TextAlign.start,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: context.nutriTextSecondary,
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 4),
 
                 Text(
                   displaySubtitle,
@@ -99,6 +180,20 @@ class MealFoodItemTile extends StatelessWidget {
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                     color: context.nutriTextSecondary,
+                  ),
+                ),
+
+                const SizedBox(height: 2),
+
+                Text(
+                  displayProtein,
+                  textAlign: TextAlign.start,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: context.nutriPrimary,
                   ),
                 ),
               ],

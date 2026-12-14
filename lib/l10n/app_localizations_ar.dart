@@ -1320,4 +1320,101 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get persDisclaimer => 'الحسابات الغذائية تقديرية وليست توصية طبية.';
+
+  @override
+  String get barcodeCameraPermissionDenied => 'تم رفض صلاحية الكاميرا';
+
+  @override
+  String get barcodeCameraPermissionInstructions =>
+      'اسمح باستخدام الكاميرا من إعدادات الجهاز أو المتصفح، ثم حاول مرة أخرى.';
+
+  @override
+  String get barcodeCameraUnsupported =>
+      'مسح الباركود غير مدعوم على هذا الجهاز.';
+
+  @override
+  String get barcodeCameraRetry => 'إعادة تشغيل الكاميرا';
+
+  @override
+  String get barcodeCameraError =>
+      'تعذر تشغيل الكاميرا. حاول مرة أخرى أو أدخل الباركود يدويًا.';
+
+  @override
+  String get manualFoodTitle => 'إضافة طعام يدويًا';
+
+  @override
+  String get manualFoodHeading => 'أضف طعامك الخاص';
+
+  @override
+  String get manualFoodDescription => 'أدخل المعلومات الغذائية الخاصة بطعامك.';
+
+  @override
+  String get manualFoodName => 'اسم الطعام';
+
+  @override
+  String get manualFoodNameHint => 'مثال: ساندوتش دجاج منزلي';
+
+  @override
+  String get manualFoodServingSize => 'حجم الحصة';
+
+  @override
+  String get manualFoodServingUnit => 'وحدة القياس';
+
+  @override
+  String get manualFoodGrams => 'جرام (جم)';
+
+  @override
+  String get manualFoodMilliliters => 'ملليلتر (مل)';
+
+  @override
+  String get manualFoodNutrition => 'القيم الغذائية للحصة';
+
+  @override
+  String get manualFoodCalories => 'السعرات الحرارية';
+
+  @override
+  String get manualFoodProtein => 'البروتين (جم)';
+
+  @override
+  String get manualFoodCarbs => 'الكربوهيدرات (جم)';
+
+  @override
+  String get manualFoodFat => 'الدهون (جم)';
+
+  @override
+  String get manualFoodFiber => 'الألياف (جم) — اختياري';
+
+  @override
+  String get manualFoodSugar => 'السكريات (جم) — اختياري';
+
+  @override
+  String get manualFoodSave => 'حفظ الطعام';
+
+  @override
+  String get manualFoodSaving => 'جارٍ حفظ الطعام...';
+
+  @override
+  String get manualFoodSaveFailed => 'تعذر حفظ الطعام. يرجى المحاولة مرة أخرى.';
+
+  @override
+  String get manualFoodInvalidName =>
+      'أدخل اسم طعام صالحًا من 1 إلى 120 حرفًا.';
+
+  @override
+  String get manualFoodInvalidServing =>
+      'أدخل حجم حصة من 10 إلى 1500، بحد أقصى منزلتين عشريتين.';
+
+  @override
+  String get manualFoodInvalidNutrient => 'أدخل قيمة رقمية صالحة غير سالبة.';
+
+  @override
+  String get manualFoodInvalidNutrition =>
+      'يرجى مراجعة حجم الحصة والقيم الغذائية.';
+
+  @override
+  String get manualFoodSourceNote =>
+      'المعلومات الغذائية مدخلة بواسطة المستخدم.';
+
+  @override
+  String get manualFoodAddAction => 'إضافة طعام يدويًا';
 }

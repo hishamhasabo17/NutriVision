@@ -1,15 +1,14 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:nutrivision/core/di/injection_container.dart';
 import 'package:nutrivision/core/theme/app_theme_colors.dart';
 import 'package:nutrivision/core/theme/light_theme.dart';
-import 'package:nutrivision/features/goals/cubit/goals_cubit.dart';
-import 'package:nutrivision/features/goals/cubit/goals_state.dart';
+import 'package:nutrivision/features/goals/presentation/cubit/goals_cubit.dart';
 import 'package:nutrivision/features/goals/domain/entities/user_goals_entity.dart';
-import 'package:nutrivision/features/goals/widgets/goals_card.dart';
 import 'package:nutrivision/l10n/app_localizations.dart';
+import '../cubit/goals_state.dart';
+import '../widgets/goals_card.dart';
 
 class GoalsScreen extends StatelessWidget {
   const GoalsScreen({super.key});
@@ -37,6 +36,9 @@ class _GoalsViewState extends State<_GoalsView> {
   double proteinValue = 0;
   double proteinMax = 205;
 
+  double carbsValue = 0;
+  double fatValue = 0;
+
   double waterValue = 0;
   double waterMax = 3.9;
 
@@ -53,6 +55,10 @@ class _GoalsViewState extends State<_GoalsView> {
           dailyCaloriesValue.round() > 0 &&
           proteinValue.isFinite &&
           proteinValue.round() > 0 &&
+          carbsValue.isFinite &&
+          carbsValue >= 0 &&
+          fatValue.isFinite &&
+          fatValue >= 0 &&
           waterValue.isFinite &&
           waterValue >= 0.5 &&
           waterValue <= 4 &&
@@ -259,6 +265,12 @@ class _GoalsViewState extends State<_GoalsView> {
       proteinValue =
           goals?.dailyProteinGrams.toDouble() ?? 0;
 
+      carbsValue =
+          goals?.dailyCarbsGrams.toDouble() ?? 0;
+
+      fatValue =
+          goals?.dailyFatGrams.toDouble() ?? 0;
+
       waterValue =
           (goals?.dailyWaterMl ?? 0) / 1000;
 
@@ -278,6 +290,8 @@ class _GoalsViewState extends State<_GoalsView> {
 
       dailyCaloriesValue = 0;
       proteinValue = 0;
+      carbsValue = 0;
+      fatValue = 0;
       waterValue = 0;
       weightValue = 0;
     });
@@ -295,10 +309,8 @@ class _GoalsViewState extends State<_GoalsView> {
     final goals = UserGoalsEntity(
       dailyCalories: dailyCaloriesValue.round(),
       dailyProteinGrams: proteinValue.round(),
-      dailyCarbsGrams:
-      _loadedGoals?.dailyCarbsGrams ?? 0,
-      dailyFatGrams:
-      _loadedGoals?.dailyFatGrams ?? 0,
+      dailyCarbsGrams: carbsValue.round(),
+      dailyFatGrams: fatValue.round(),
       dailyWaterMl: (waterValue * 1000).round(),
       targetWeightKg: weightValue,
       goalType: _loadedGoals?.goalType ?? '',
@@ -353,6 +365,18 @@ class _GoalsViewState extends State<_GoalsView> {
     final proteinPercent = calculatePercent(
       proteinValue,
       proteinMax,
+    );
+
+    // These two bars represent the share of the calorie target,
+    // not the amount consumed today.
+    final carbsPercent = calculatePercent(
+      carbsValue * 4,
+      dailyCaloriesValue,
+    );
+
+    final fatPercent = calculatePercent(
+      fatValue * 9,
+      dailyCaloriesValue,
     );
 
     final waterPercent = calculatePercent(
@@ -588,6 +612,72 @@ class _GoalsViewState extends State<_GoalsView> {
                       value.round() > 0,
                     );
                   },
+                ),
+
+                const SizedBox(height: 14),
+
+                // Carbohydrate target.
+                GoalCard(
+                  title: l10n.carbs,
+                  valueText: displayValue(
+                    carbsValue,
+                    l10n.gramUnit,
+                    rounded: true,
+                  ),
+                  percentage: carbsPercent,
+                  barColor: LightTheme.accentOrange,
+                  onEdit: () {
+                    editGoalDialog(
+                      l10n.carbs,
+                      editValue(carbsValue),
+                      (newVal) {
+                        setState(() {
+                          carbsValue = newVal.roundToDouble();
+                        });
+                      },
+                      isValid: (value) => value.round() > 0,
+                    );
+                  },
+                ),
+
+                const SizedBox(height: 14),
+
+                // Fat target.
+                GoalCard(
+                  title: l10n.fat,
+                  valueText: displayValue(
+                    fatValue,
+                    l10n.gramUnit,
+                    rounded: true,
+                  ),
+                  percentage: fatPercent,
+                  barColor: LightTheme.hydrationBlue,
+                  onEdit: () {
+                    editGoalDialog(
+                      l10n.fat,
+                      editValue(fatValue),
+                      (newVal) {
+                        setState(() {
+                          fatValue = newVal.roundToDouble();
+                        });
+                      },
+                      isValid: (value) => value.round() > 0,
+                    );
+                  },
+                ),
+
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    arabic
+                        ? 'نسب الكربوهيدرات والدهون توضح حصتهما من هدف السعرات (حتى ١٠٠٪)، وليس الاستهلاك اليومي.'
+                        : 'Carb and fat bars show their share of the calorie target (capped at 100%), not daily intake.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: context.nutriTextSecondary,
+                    ),
+                  ),
                 ),
 
                 const SizedBox(height: 14),

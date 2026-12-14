@@ -5,7 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-
+import 'package:nutrivision/core/services/auth_session_service.dart';
 import 'prefs_service.dart';
 import 'push_notifications.dart';
 
@@ -116,14 +116,56 @@ class FcmTokenSync with WidgetsBindingObserver {
     }
   }
 
-  Future<void> signOut(FirebaseAuth auth) {
-    if (!_started) return auth.signOut();
-    return _signOutOperation ??= _signOut(auth).whenComplete(() {
-      _signOutOperation = null;
-      final user = auth.currentUser;
-      if (user != null) unawaited(_sync(user));
-    });
+
+  Future<void> signOut(
+      FirebaseAuth auth, {
+        AuthSessionService? authSessionService,
+      }) {
+    return _signOutOperation ??=
+        _runSignOutTransition(
+          auth,
+          authSessionService,
+        ).whenComplete(() {
+          _signOutOperation = null;
+
+          final user = auth.currentUser;
+
+          if (_started && user != null) {
+            unawaited(_sync(user));
+          }
+        });
   }
+
+  // ==========================================================
+  // Protect the complete logout operation, including
+  // notification token cleanup before Firebase sign-out.
+  // ==========================================================
+
+  Future<void> _runSignOutTransition(
+      FirebaseAuth auth,
+      AuthSessionService? service,
+      ) async {
+    Future<void> operation() async {
+      if (!_started) {
+        await auth.signOut();
+
+        return;
+      }
+
+      await _signOut(auth);
+    }
+
+    if (service == null) {
+      await operation();
+
+      return;
+    }
+
+    await service.runAuthenticationTransition<void>(
+      operation,
+    );
+  }
+
 
   Future<void> _signOut(FirebaseAuth auth) async {
     _revision++;

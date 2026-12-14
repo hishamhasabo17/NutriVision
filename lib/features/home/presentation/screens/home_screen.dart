@@ -1,7 +1,5 @@
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -23,6 +21,8 @@ import '../../../meal_tracking/models/meal.dart';
 import '../widgets/home_widgets.dart';
 import '../widgets/no_meals_state.dart';
 import '../widgets/home_goals_status.dart';
+import 'package:nutrivision/core/routes/app_navigation.dart';
+import 'package:nutrivision/features/meal_history/view/meal_history_screen.dart';
 
 // Enable Firestore-backed Home.
 const bool kUseLiveHome = true;
@@ -165,19 +165,11 @@ class _LiveHome extends StatelessWidget {
     this.onSeeAllMeals,
   });
 
+
   static Meal _toMeal(MealEntity entity) {
-    return Meal(
-      id: entity.id,
-      type: entity.mealType,
-      icon: entity.emoji,
-      name: entity.name,
-      time: entity.timeLabel,
-      kcal: entity.totalCalories,
-      protein: entity.exactTotalProtein,
-      carbs: entity.exactTotalCarbs,
-      fat: entity.exactTotalFat,
-    );
+    return Meal.fromEntity(entity);
   }
+
 
   static void _addWater(BuildContext context) {
     context.read<HomeCubit>().addWater(250);
@@ -375,6 +367,7 @@ class _UserProfileGreetingState
         '';
   }
 
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<UserProfile>(
@@ -555,6 +548,25 @@ class _HomeContent extends StatelessWidget {
         HomeGoalsStatus.unavailable,
     this.onRetryGoals,
   });
+  void _openAllMeals(BuildContext context) {
+    final callback = onSeeAllMeals;
+
+    if (callback != null) {
+      callback();
+      return;
+    }
+
+    if (AppNavigation.hasMainNavigation(context)) {
+      AppNavigation.goMeals(context);
+      return;
+    }
+
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const MealHistoryScreen(),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -670,33 +682,31 @@ class _HomeContent extends StatelessWidget {
                     ),
                   ),
 
-                  // Developer tools: Debug mode only.
-
-                  if (kDebugMode) ...[
-                    const SizedBox(width: 8),
-
-                    IconButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                            const DevNavigationHub(),
-                          ),
-                        );
-                      },
-
-                      tooltip: arabic
-                          ? 'شاشات المطور'
-                          : 'Developer Screens',
-
-                      icon: Icon(
-                        Icons.developer_mode_rounded,
-                        color:
-                        theme.colorScheme.primary,
+                  // User tools: available in every build mode.
+                  const SizedBox(width: 8),
+                  IconButton(
+                    onPressed: () {
+                      Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ToolsHub(),
+                        ),
+                      );
+                    },
+                    tooltip: arabic ? 'الأدوات' : 'Tools',
+                    style: IconButton.styleFrom(
+                      backgroundColor: theme.colorScheme.primary
+                          .withValues(alpha: 0.10),
+                      foregroundColor: theme.colorScheme.primary,
+                      minimumSize: const Size(46, 46),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                  ],
+                    icon: const Icon(
+                      Icons.grid_view_rounded,
+                      size: 24,
+                    ),
+                  ),
                 ],
               ),
 
@@ -783,7 +793,7 @@ class _HomeContent extends StatelessWidget {
                   ),
 
                   GestureDetector(
-                    onTap: onSeeAllMeals,
+                    onTap: () => _openAllMeals(context),
 
                     child: Text(
                       arabic
@@ -802,27 +812,39 @@ class _HomeContent extends StatelessWidget {
 
               const SizedBox(height: 12),
 
-              if (meals.isEmpty) ...[
-                OutlinedButton.icon(
-                  onPressed: () =>
-                      Navigator.pushNamed(
-                        context,
-                        AppRoutes.searchFood,
-                      ),
 
-                  icon: const Icon(
-                    Icons.add_rounded,
-                  ),
-
-                  label: Text(
-                    arabic
-                        ? 'إضافة وجبة'
-                        : 'Add Meal',
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pushNamed(
+                  context,
+                  AppRoutes.searchFood,
+                ),
+                icon: const Icon(
+                  Icons.add_rounded,
+                  size: 21,
+                ),
+                label: Text(
+                  arabic ? 'إضافة طعام' : 'Add Food',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
                   ),
                 ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.nutriPrimary,
+                  minimumSize: const Size.fromHeight(48),
+                  side: BorderSide(
+                    color: context.nutriPrimary.withValues(
+                      alpha: 0.45,
+                    ),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
 
-                const SizedBox(height: 12),
-              ],
+              const SizedBox(height: 12),
+
 
               for (final meal in meals) ...[
                 MealTile(

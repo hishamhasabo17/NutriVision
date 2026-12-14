@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -37,6 +38,7 @@ class MealFirestoreDataSource {
   }
 
   String get currentUid => _uid;
+  String? get authenticatedUid => _auth.currentUser?.uid;
 
   void ensureSession(String expectedUid) {
     if (_auth.currentUser?.uid != expectedUid) {
@@ -250,6 +252,99 @@ class MealFirestoreDataSource {
     });
   }
 
+
+
+  Future<MealEntity> addFoodsToMeal({
+    required String mealId,
+    required List<MealFoodItemEntity> items,
+  }) => _addFoodsToMeal(mealId: mealId, items: items);
+
+  Future<MealEntity> addFoodsToMealWithPhoto({
+    required String mealId,
+    required List<MealFoodItemEntity> items,
+    required List<int> photoBytes,
+  }) {
+    if (photoBytes.isEmpty ||
+        photoBytes.length > 40 * 1024 ||
+        photoBytes.any((byte) => byte < 0 || byte > 255)) {
+      throw ArgumentError('Invalid meal photo.');
+    }
+
+    return _addFoodsToMeal(
+      mealId: mealId,
+      items: items,
+      photoBytes: List<int>.unmodifiable(photoBytes),
+    );
+  }
+
+  Future<MealEntity> _addFoodsToMeal({
+    required String mealId,
+    required List<MealFoodItemEntity> items,
+    List<int>? photoBytes,
+  }) {
+    if (mealId.trim().isEmpty ||
+        mealId.contains('/') ||
+        items.isEmpty ||
+        items.length > 12) {
+      throw ArgumentError(
+        'Invalid meal food batch.',
+      );
+    }
+
+    final additions =
+    List<MealFoodItemEntity>.unmodifiable(items);
+
+    for (final item in additions) {
+      _checkPositive(item.servingGrams);
+
+      if (item.food.id.trim().isEmpty ||
+          item.food.servingUnit != ServingUnit.grams) {
+        throw ArgumentError(
+          'Invalid analyzed food.',
+        );
+      }
+    }
+
+    return _mutateItems(mealId, (existingItems) {
+      final updated =
+      List<MealFoodItemEntity>.of(existingItems);
+
+      for (final item in additions) {
+        final index = updated.indexWhere(
+              (existing) =>
+          existing.food.id == item.food.id,
+        );
+
+        if (index == -1) {
+          updated.add(item);
+          continue;
+        }
+
+        final existing = updated[index];
+
+        if (existing.food.servingUnit !=
+            item.food.servingUnit ||
+            existing.food.source != item.food.source) {
+          throw StateError(
+            'Cannot merge incompatible foods.',
+          );
+        }
+
+        final serving =
+            existing.servingGrams + item.servingGrams;
+
+        _checkPositive(serving);
+
+        updated[index] = existing.copyWith(
+          servingGrams: serving,
+        );
+      }
+
+      return updated;
+    }, photoBytes: photoBytes);
+  }
+
+
   // ==============================
   // Remove Food
   // ==============================
@@ -340,8 +435,9 @@ class MealFirestoreDataSource {
       String mealId,
       List<MealFoodItemEntity> Function(
           List<MealFoodItemEntity>,
-          ) transform,
-      ) async {
+          ) transform, {
+        List<int>? photoBytes,
+      }) async {
     final uid = _uid;
 
     final ref = _db
@@ -370,6 +466,8 @@ class MealFirestoreDataSource {
       final items = transform(current.items);
 
       tx.update(ref, {
+        if (photoBytes != null)
+          'photoBytes': Blob(Uint8List.fromList(photoBytes)),
         'items': items
             .map(
               (item) =>
@@ -381,7 +479,7 @@ class MealFirestoreDataSource {
       });
 
       return MealModel.fromEntity(
-        current.copyWith(items: items),
+        current.copyWith(items: items, photoBytes: photoBytes),
       );
     });
 

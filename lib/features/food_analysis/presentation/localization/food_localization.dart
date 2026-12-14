@@ -6,7 +6,9 @@ import 'package:nutrivision/l10n/app_localizations.dart';
 class FoodLocalization {
   FoodLocalization._();
 
-  // Translate category labels without changing filter values.
+  // --------------------------------------------------
+  // Category localization.
+  // --------------------------------------------------
 
   static String category(
       AppLocalizations l10n,
@@ -25,8 +27,9 @@ class FoodLocalization {
     };
   }
 
-  // Translate known mock food IDs only.
-  // External API food names remain unchanged.
+  // --------------------------------------------------
+  // Food name localization.
+  // --------------------------------------------------
 
   static String nameById(
       AppLocalizations l10n,
@@ -52,6 +55,8 @@ class FoodLocalization {
       AppLocalizations l10n,
       FoodItemEntity food,
       ) {
+    // Preserve external and user-entered food names.
+
     if (food.source != FoodSource.mock) {
       return food.name;
     }
@@ -63,7 +68,9 @@ class FoodLocalization {
     );
   }
 
-  // Translate preparation labels for mock foods.
+  // --------------------------------------------------
+  // Preparation localization.
+  // --------------------------------------------------
 
   static String preparation(
       AppLocalizations l10n,
@@ -81,18 +88,23 @@ class FoodLocalization {
       'drained' => l10n.preparationDrained,
       'steamed' => l10n.preparationSteamed,
       'cooked' => l10n.preparationCooked,
+
       'cooked with milk' =>
       l10n.preparationCookedWithMilk,
+
       'fresh mixed greens' =>
       l10n.preparationMixedGreens,
+
       'roasted' => l10n.preparationRoasted,
       'fresh' => l10n.preparationFresh,
+
       _ => food.preparation,
     };
   }
 
-  // Translate serving labels using the correct unit.
-  // Solid foods use grams, liquids use milliliters.
+  // --------------------------------------------------
+  // Serving size localization.
+  // --------------------------------------------------
 
   static String servingLabel(
       AppLocalizations l10n,
@@ -103,13 +115,29 @@ class FoodLocalization {
       food.defaultServingAmount,
     );
 
-    // Handle liquid products before source-specific labels.
+    // Manual food servings must use localized units
+    // while preserving the original serving amount.
+
+    if (food.source == FoodSource.manual) {
+      final formattedAmount = formatNutrient(
+        food.defaultServingAmount,
+        l10n.localeName,
+      );
+
+      final unit = food.isLiquid
+          ? l10n.milliliterUnit
+          : l10n.gramUnit;
+
+      return '$formattedAmount $unit';
+    }
+
+    // Handle external liquid products.
 
     if (food.isLiquid) {
       return '$amount ${l10n.milliliterUnit}';
     }
 
-    // Preserve existing external food serving labels.
+    // Preserve external food serving labels.
 
     if (food.source != FoodSource.mock) {
       return food.servingLabel;
@@ -142,7 +170,9 @@ class FoodLocalization {
     };
   }
 
-  // Translate existing food details errors.
+  // --------------------------------------------------
+  // Food details error localization.
+  // --------------------------------------------------
 
   static String detailsError(
       AppLocalizations l10n,
@@ -158,7 +188,185 @@ class FoodLocalization {
       'Failed to add food to meal.' =>
       l10n.failedToAddFood,
 
+      'Failed to update favorite.' =>
+      l10n.failedToUpdateFavorite,
+
       _ => l10n.somethingWentWrong,
     };
+  }
+
+  // --------------------------------------------------
+  // Food source localization.
+  // --------------------------------------------------
+
+  static String sourceLabel(
+      FoodItemEntity food, {
+        required bool isArabic,
+      }) {
+    return switch (food.source) {
+      FoodSource.usda => 'USDA',
+
+      FoodSource.openFoodFacts =>
+      'Open Food Facts',
+
+      FoodSource.manual =>
+      isArabic ? 'إدخال يدوي' : 'Manual entry',
+
+      FoodSource.mock =>
+      isArabic ? 'بيانات تجريبية' : 'Demo data',
+    };
+  }
+
+  // --------------------------------------------------
+  // Brand information.
+  // --------------------------------------------------
+
+  static String? brandLabel(
+      FoodItemEntity food,
+      ) {
+    final name = food.brandName?.trim();
+
+    if (name != null && name.isNotEmpty) {
+      return name;
+    }
+
+    final owner = food.brandOwner?.trim();
+
+    if (owner != null && owner.isNotEmpty) {
+      return owner;
+    }
+
+    return null;
+  }
+
+  // --------------------------------------------------
+  // Food data type localization.
+  // --------------------------------------------------
+
+  static String? dataTypeLabel(
+      FoodItemEntity food, {
+        required bool isArabic,
+      }) {
+    // Manual foods do not have external data types.
+
+    if (food.source == FoodSource.manual) {
+      return null;
+    }
+
+    final type = food.dataType?.trim();
+
+    switch (type?.toLowerCase()) {
+      case 'foundation':
+        return 'Foundation';
+
+      case 'sr legacy':
+        return 'SR Legacy';
+
+      case 'survey (fndds)':
+        return 'FNDDS';
+
+      case 'branded':
+        return isArabic
+            ? 'منتج تجاري'
+            : 'Branded';
+
+      default:
+        if (food.isBranded ||
+            food.source == FoodSource.openFoodFacts) {
+          return isArabic
+              ? 'منتج تجاري'
+              : 'Branded';
+        }
+
+        return type == null || type.isEmpty
+            ? null
+            : type;
+    }
+  }
+
+  // --------------------------------------------------
+  // Combined food identity.
+  // --------------------------------------------------
+
+  static String identityLabel(
+      FoodItemEntity food, {
+        required bool isArabic,
+      }) {
+    final source = sourceLabel(
+      food,
+      isArabic: isArabic,
+    );
+
+    final type = dataTypeLabel(
+      food,
+      isArabic: isArabic,
+    );
+
+    return [
+      source,
+      ?type,
+    ].join(' · ');
+  }
+
+  // --------------------------------------------------
+  // External preparation localization.
+  // --------------------------------------------------
+
+  static String preparationLabel(
+      AppLocalizations l10n,
+      FoodItemEntity food, {
+        required bool isArabic,
+      }) {
+    final value = food.preparation.trim();
+
+    if (food.source == FoodSource.mock) {
+      return preparation(
+        l10n,
+        food,
+      );
+    }
+
+    if (food.source == FoodSource.manual) {
+      return value;
+    }
+
+    if (!isArabic) {
+      return value;
+    }
+
+    return switch (value.toLowerCase()) {
+      'raw' => 'نيء',
+      'fresh' => 'طازج',
+      'dried' || 'dehydrated' => 'مجفف',
+      'freeze-dried' => 'مجفف بالتجميد',
+      'fried' => 'مقلي',
+      'grilled' => 'مشوي',
+      'boiled' => 'مسلوق',
+      'hard boiled' => 'مسلوق جيدًا',
+      'steamed' => 'مطهو بالبخار',
+      'cooked' => 'مطهو',
+      'uncooked' => 'غير مطهو',
+      'baked' => 'مخبوز',
+      'roasted' => 'محمص',
+      'canned' => 'معلب',
+      'frozen' => 'مجمد',
+      _ => value,
+    };
+  }
+
+  // --------------------------------------------------
+  // Nutrition number formatting.
+  // --------------------------------------------------
+
+  static String formatNutrient(
+      num amount,
+      String locale,
+      ) {
+    final formatter = NumberFormat(
+      '#,##0.##',
+      locale,
+    );
+
+    return formatter.format(amount);
   }
 }
